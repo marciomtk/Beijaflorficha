@@ -37,13 +37,14 @@ console.log(
   `[ficha] API: ${process.env.VITE_API_URL?.trim() || "VITE_API_URL não definido (vale o endereço gravado no build)"}`,
 );
 
-try {
-  await import(pathToFileURL(ENTRADA).href);
-} catch (erro) {
+// Sem await no topo: o Passenger pode carregar este arquivo com require(), e require() de um ESM
+// com top-level await falha (ERR_REQUIRE_ASYNC_MODULE).
+import(pathToFileURL(ENTRADA).href).catch((erro) => {
   if (erro.code === "ERR_MODULE_NOT_FOUND" && erro.message.includes(".output")) {
     console.error(
       `[ficha] ${ENTRADA} não existe: rode \`npm run build\` (ou envie a pasta .output).`,
     );
   }
-  throw erro;
-}
+  console.error(erro);
+  process.exit(1);
+});
