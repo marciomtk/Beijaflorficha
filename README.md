@@ -2,7 +2,11 @@
 
 Ficha técnica de produção, registro de produções (rendimento e consumo reais) e formação do preço de venda para lojas do Beija-Flor ERP.
 
-Mesma base visual e técnica do `alterfiscal` (TanStack Start, Tailwind, IBM Plex Sans + JetBrains Mono).
+Base técnica: TanStack Start + Tailwind v4. O visual segue o design system do HubDrive (`docs-sevcont`):
+fontes Google Sans (texto) e Outfit (marca e números de destaque), azul-marinho `#101c45` e azul `#2563eb`,
+barra lateral escura recolhível (Ctrl+B), avisos (toasts) no canto e só tema claro. Os tokens ficam em
+`src/styles.css` (cores, escala de texto `text-ui`/`text-meta`…, alturas `h-control`/`h-row`…). Ao criar
+um token novo, registre-o também em `src/lib/utils.ts`, senão o `cn()` descarta classes ao combiná-las.
 
 ## Como funciona
 
@@ -33,6 +37,33 @@ npm run typecheck
 ```
 
 A bjapi precisa ter as tabelas `Ficha*` no banco (`npx prisma db push` na bjapi).
+
+## Produção (Plesk / Passenger)
+
+O build gera um servidor Node em `.output/` (preset `node-server` do Nitro), com as dependências dentro.
+Quem sobe esse servidor é o `app.js` da raiz. Ele não pode se chamar `server.js`, porque o Nitro usaria
+o arquivo como entrada do build.
+
+1. **Build** (na máquina): `npm ci && npm run build`. O build usa o `VITE_API_URL` do `.env.production`.
+   Para fazer o build no próprio servidor, depois de um pull pelo Git do Plesk, use
+   `npm ci --include=dev && npm run build`: o Plesk roda em `NODE_ENV=production` e pularia o Vite.
+2. **Envio**: mande `.output/`, `app.js`, `package.json` e `.env.production`. Troque a pasta `.output`
+   inteira, sem misturar com a anterior. Não precisa de `npm install` no servidor.
+3. **Plesk › Node.js**:
+   - Node 22 ou mais novo.
+   - Application Root: a pasta do app.
+   - Document Root: `.output/public`. Nunca a raiz do app, senão o `.env` e o código ficam públicos.
+   - Application Startup File: `app.js`.
+   - Application Mode: production.
+   - Clique em **Restart App** depois de cada envio.
+4. **Endereço da API**: mude o `VITE_API_URL` no `.env.production`, ou numa variável do painel do Plesk, e
+   clique em **Restart App**. Não precisa de novo build: o servidor põe o endereço na página
+   (`window.__FICHA_CONFIG__`). A prioridade é painel do Plesk › `.env.production` › `.env` › endereço
+   gravado no build. O log do app mostra o que valeu (`[ficha] .env lido: …` e `[ficha] API: …`).
+5. **bjapi em produção**: precisa estar com as rotas `/api/ficha` publicadas e as tabelas `Ficha*` no
+   banco. O CORS da bjapi já é aberto, então um domínio próprio para o app não pede ajuste lá.
+
+Para testar o build na máquina: `npm run build && npm start` (porta 4185, ou `PORT=…`).
 
 ## Próximos passos
 

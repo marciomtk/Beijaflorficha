@@ -6,12 +6,15 @@
   "version": "0.1.0",
   "description": "Ficha técnica, produção e formação de preço para lojas do Beija-Flor ERP",
   "author": "RinoCode",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
-    "start": "node .output/server/index.mjs",
+    "start": "node app.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -22,6 +25,8 @@
     "rolldown": "1.2.1"
   },
   "dependencies": {
+    "@fontsource-variable/google-sans": "^5.3.5",
+    "@fontsource-variable/outfit": "^5.3.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { Check } from "lucide-react";
+import { Calculator, Check, Lightbulb, Percent } from "lucide-react";
 import {
   Campo,
   Carregando,
@@ -11,6 +11,8 @@ import {
   Titulo,
   classeBotao,
 } from "@/components/base";
+import { LoadingButton } from "@/components/comum/LoadingButton";
+import { notify } from "@/components/comum/notify";
 import { mensagemDeErro } from "@/lib/api";
 import {
   CHAVES_PCT,
@@ -49,13 +51,9 @@ function Formulario({ inicial }: { inicial: Parametros }) {
   const salvar = useSalvarParametros();
   const [p, setP] = useState<Parametros>(inicial);
   const [erro, setErro] = useState("");
-  const [ok, setOk] = useState(false);
   const [custoExemplo, setCustoExemplo] = useState<number | null>(10);
 
-  const set = (k: keyof Parametros, v: number | null) => {
-    setOk(false);
-    setP((x) => ({ ...x, [k]: v }));
-  };
+  const set = (k: keyof Parametros, v: number | null) => setP((x) => ({ ...x, [k]: v }));
   const pcts = Object.fromEntries(CHAVES_PCT.map((k) => [k, p[k] ?? 0])) as Record<
     ChavePct,
     number
@@ -75,46 +73,53 @@ function Formulario({ inicial }: { inicial: Parametros }) {
     setErro("");
     try {
       await salvar.mutateAsync({ ...p, ...pcts });
-      setOk(true);
+      notify.success("Parâmetros salvos", "As fichas sem valor próprio já usam os novos.");
     } catch (e) {
       setErro(mensagemDeErro(e));
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Titulo
-        rotulo="04 · Configuração"
-        titulo="PARÂMETROS DE PREÇO"
+        titulo="Parâmetros de preço"
         descricao="Percentuais padrão da loja, todos sobre o preço de venda. Cada ficha pode usar valores próprios."
         acoes={
-          <button
+          <LoadingButton
+            variant="brand"
             onClick={gravar}
-            disabled={salvar.isPending || soma >= 100}
-            className={classeBotao("primario", "px-5")}
+            disabled={soma >= 100}
+            loading={salvar.isPending}
+            loadingText="Salvando…"
+            icon={<Check />}
           >
-            <Check size={13} /> {salvar.isPending ? "SALVANDO…" : "SALVAR PARÂMETROS"}
-          </button>
+            Salvar parâmetros
+          </LoadingButton>
         }
       />
       {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
-      {ok && (
-        <Mensagem tipo="ok">
-          Parâmetros salvos. As fichas sem valor próprio já usam os novos.
-        </Mensagem>
-      )}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_420px]">
-        <div className="space-y-6">
-          <Secao rotulo="Percentuais padrão sobre o preço de venda" destaque>
-            <div className="divide-y divide-border">
+      <div className="grid items-start gap-5 xl:grid-cols-[1fr_420px]">
+        <div className="space-y-5">
+          <Secao
+            rotulo="Percentuais padrão"
+            descricao="Sobre o preço de venda"
+            icone={Percent}
+            destaque
+          >
+            <div className="divide-y divide-[#eef0f7]">
               {CHAVES_PCT.map((k) => (
-                <div key={k} className="grid grid-cols-[1fr_120px] items-center gap-4 px-5 py-3">
+                <div key={k} className="grid grid-cols-[1fr_130px] items-center gap-4 px-5 py-3">
                   <div>
-                    <div className={cn("text-sm", k === "margemPct" && "font-semibold")}>
+                    <div
+                      className={cn(
+                        "text-ui text-brand-ink",
+                        k === "margemPct" ? "font-semibold" : "font-medium",
+                      )}
+                    >
                       {ROTULO_PCT[k]}
                     </div>
-                    <div className="text-xs text-muted-foreground">{EXPLICA[k]}</div>
+                    <div className="text-meta text-brand-subtle">{EXPLICA[k]}</div>
                   </div>
                   <NumeroInput
                     valor={p[k]}
@@ -125,12 +130,14 @@ function Formulario({ inicial }: { inicial: Parametros }) {
                   />
                 </div>
               ))}
-              <div className="flex items-center justify-between bg-sunken px-5 py-3 font-mono text-xs">
-                <span className="label-tech">Soma (precisa ficar abaixo de 100%)</span>
+              <div className="flex items-center justify-between bg-[#f6f7fb] px-5 py-3">
+                <span className="text-meta font-semibold text-brand-muted">
+                  Soma (precisa ficar abaixo de 100%)
+                </span>
                 <span
                   className={cn(
-                    "text-base font-bold tabular-nums",
-                    soma >= 100 && "text-destructive",
+                    "text-title-sm font-semibold tabular-nums",
+                    soma >= 100 ? "text-destructive" : "text-brand-navy",
                   )}
                 >
                   {pct(soma, 2)}
@@ -139,7 +146,11 @@ function Formulario({ inicial }: { inicial: Parametros }) {
             </div>
           </Secao>
 
-          <Secao rotulo="Ajuda · despesas administrativas em %">
+          <Secao
+            rotulo="Despesas administrativas em %"
+            descricao="Calcule a partir das despesas fixas do mês"
+            icone={Calculator}
+          >
             <div className="grid items-end gap-4 px-5 py-4 sm:grid-cols-[1fr_1fr_auto]">
               <Campo rotulo="Despesas fixas do mês (R$)">
                 <NumeroInput
@@ -167,16 +178,20 @@ function Formulario({ inicial }: { inicial: Parametros }) {
                 }
                 className={classeBotao("contorno")}
               >
-                USAR {sugestaoAdm === null ? "—" : pct(sugestaoAdm, 2)}
+                Usar {sugestaoAdm === null ? "—" : pct(sugestaoAdm, 2)}
               </button>
             </div>
-            <div className="border-t border-dashed border-border px-5 py-2 font-mono text-[11px] text-muted-foreground">
+            <div className="border-t border-[#eef0f7] bg-[#fafbfe] px-5 py-2.5 text-meta text-brand-subtle">
               Despesas fixas ÷ faturamento = parte de cada venda que paga a estrutura da loja.
             </div>
           </Secao>
         </div>
 
-        <Secao rotulo="Exemplo · por que dividir e não somar">
+        <Secao
+          rotulo="Por que dividir e não somar"
+          descricao="Exemplo com o custo que quiser"
+          icone={Lightbulb}
+        >
           <div className="px-5 py-4">
             <Campo rotulo="Custo de uma unidade (R$)" className="w-48">
               <NumeroInput
@@ -187,7 +202,7 @@ function Formulario({ inicial }: { inicial: Parametros }) {
               />
             </Campo>
           </div>
-          <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
+          <div className="grid grid-cols-2 divide-x divide-[#eef0f7] border-t border-[#eef0f7]">
             <Indicador
               rotulo="Preço sugerido (dividindo)"
               valor={sug.viavel ? moeda(sug.preco) : "inviável"}
@@ -211,7 +226,7 @@ function Formulario({ inicial }: { inicial: Parametros }) {
               }
             />
           </div>
-          <div className="border-t border-dashed border-border px-5 py-3 text-xs text-muted-foreground">
+          <div className="border-t border-[#eef0f7] bg-[#fafbfe] px-5 py-3 text-meta leading-relaxed text-brand-subtle">
             Impostos, taxas, comissões, despesas e lucro são cobrados sobre o preço de venda, não
             sobre o custo. Somar os percentuais ao custo dá um preço menor e a margem real fica
             abaixo da desejada.

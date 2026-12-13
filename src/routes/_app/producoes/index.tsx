@@ -1,15 +1,19 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { Factory } from "lucide-react";
+import { Factory, Layers, PackageCheck, TrendingDown, TrendingUp } from "lucide-react";
 import {
   Carregando,
   Indicador,
+  Indicadores,
   Mensagem,
   Secao,
+  Selo,
   Titulo,
   Vazio,
   classeBotao,
+  classeEntrada,
   corTom,
+  tabela,
   tomVariacao,
 } from "@/components/base";
 import { mensagemDeErro } from "@/lib/api";
@@ -17,6 +21,7 @@ import { useFichas, useProducoes } from "@/lib/dados";
 import { resultadoDe } from "@/lib/ficha";
 import { data as fmtData, moeda, moedaUnitaria, numero, pct } from "@/lib/formato";
 import { cn } from "@/lib/utils";
+import ilustracaoSemProducoes from "@/assets/ilustracoes/producoes-vazio.svg";
 
 type Busca = { fichaId?: string };
 
@@ -26,6 +31,19 @@ export const Route = createFileRoute("/_app/producoes/")({
     typeof s["fichaId"] === "string" && s["fichaId"] ? { fichaId: s["fichaId"] } : {},
   component: Producoes,
 });
+
+const COLUNAS = [
+  "Data",
+  "Produto",
+  "Lotes",
+  "Previsto",
+  "Produzido",
+  "Rendimento",
+  "Custo do lote",
+  "Custo / un previsto",
+  "Custo / un real",
+  "Δ custo / un",
+] as const;
 
 function Producoes() {
   const { fichaId } = Route.useSearch();
@@ -53,51 +71,61 @@ function Producoes() {
   const consumoMedio =
     tot.custoPrevisto > 0 ? ((tot.custoReal - tot.custoPrevisto) / tot.custoPrevisto) * 100 : null;
   const comPerda = linhas.filter(({ r }) => (r.perdaPct ?? 0) > 0.05).length;
+  const abrir = (id: string) => void navigate({ to: "/producoes/$id", params: { id } });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Titulo
-        rotulo="02 · Histórico"
-        titulo="PRODUÇÕES"
+        titulo="Produções"
         descricao="Custo e rendimento de cada produção, com o custo dos insumos congelado no dia."
         acoes={
           <Link
             to="/producoes/nova"
             search={fichaId ? { fichaId } : {}}
-            className={classeBotao("acento")}
+            className={classeBotao("primario")}
           >
-            <Factory size={13} /> REGISTRAR PRODUÇÃO
+            <Factory /> Registrar produção
           </Link>
         }
       />
 
-      <div className="grid grid-cols-2 border border-border bg-card md:grid-cols-4 md:divide-x md:divide-border">
-        <Indicador rotulo="Produções listadas" valor={numero(linhas.length)} tom="marca" />
+      <Indicadores>
+        <Indicador
+          rotulo="Produções listadas"
+          valor={numero(linhas.length)}
+          tom="marca"
+          icone={Layers}
+        />
         <Indicador
           rotulo="Rendimento geral"
           valor={pct(rendimentoMedio, 1, true)}
           tom={tomVariacao(rendimentoMedio, true)}
           detalhe="produzido sobre o previsto"
+          icone={PackageCheck}
         />
         <Indicador
           rotulo="Consumo geral de insumos"
           valor={pct(consumoMedio, 1, true)}
           tom={tomVariacao(consumoMedio, false)}
           detalhe="custo real sobre o previsto"
+          icone={TrendingUp}
         />
         <Indicador
           rotulo="Produções com perda"
           valor={numero(comPerda)}
-          tom={comPerda ? "ruim" : "apagado"}
+          tom={comPerda ? "ruim" : "normal"}
           detalhe="renderam menos que o previsto"
+          icone={TrendingDown}
         />
-      </div>
+      </Indicadores>
 
       <Secao
-        rotulo="Produções · mais recentes primeiro"
+        rotulo="Histórico de produções"
+        descricao="Mais recentes primeiro"
         direita={
           <select
-            className="field-tech w-80"
+            className={cn(classeEntrada, "w-80")}
+            aria-label="Filtrar por ficha"
             value={fichaId ?? ""}
             onChange={(e) =>
               navigate({
@@ -124,30 +152,30 @@ function Producoes() {
         )}
         {producoes.data && linhas.length === 0 && (
           <div className="p-5">
-            <Vazio>Nenhuma produção registrada · use REGISTRAR PRODUÇÃO</Vazio>
+            <Vazio
+              ilustracao={ilustracaoSemProducoes}
+              titulo="Nenhuma produção registrada"
+              acoes={
+                <Link
+                  to="/producoes/nova"
+                  search={fichaId ? { fichaId } : {}}
+                  className={classeBotao("primario")}
+                >
+                  <Factory /> Registrar produção
+                </Link>
+              }
+            >
+              Registre o que foi produzido e consumido para comparar com o previsto na ficha.
+            </Vazio>
           </div>
         )}
         {linhas.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full font-mono text-xs">
+            <table className={tabela.tabela}>
               <thead>
-                <tr className="border-b border-border text-left">
-                  {[
-                    "Data",
-                    "Produto",
-                    "Lotes",
-                    "Previsto",
-                    "Produzido",
-                    "Rendimento",
-                    "Custo do lote",
-                    "Custo / un previsto",
-                    "Custo / un real",
-                    "Δ custo / un",
-                  ].map((h, i) => (
-                    <th
-                      key={h}
-                      className={cn("label-tech px-4 py-2.5 font-normal", i > 1 && "text-right")}
-                    >
+                <tr className={tabela.cabeca}>
+                  {COLUNAS.map((h, i) => (
+                    <th key={h} className={cn(tabela.th, i > 1 && "text-right")}>
                       {h}
                     </th>
                   ))}
@@ -157,38 +185,52 @@ function Producoes() {
                 {linhas.map(({ p, r }) => (
                   <tr
                     key={p.id}
-                    onClick={() => navigate({ to: "/producoes/$id", params: { id: p.id } })}
-                    className="cursor-pointer border-b border-border/60 last:border-0 hover:bg-sunken"
+                    tabIndex={0}
+                    onClick={() => abrir(p.id)}
+                    onKeyDown={(e) => e.key === "Enter" && abrir(p.id)}
+                    className={tabela.linhaClicavel}
                   >
-                    <td className="px-4 py-2.5 text-primary/80">{fmtData(p.data)}</td>
-                    <td className="px-4 py-2.5">
-                      <span className="text-muted-foreground">{p.produtoCodigo}</span> {p.nome}
+                    <td className={cn(tabela.td, "font-medium whitespace-nowrap tabular-nums")}>
+                      {fmtData(p.data)}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{numero(p.lotes)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
+                    <td className={tabela.td}>
+                      <span className="font-medium">{p.nome}</span>
+                      <div className="text-meta text-brand-subtle tabular-nums">
+                        Código {p.produtoCodigo}
+                      </div>
+                    </td>
+                    <td className={cn(tabela.td, "text-right tabular-nums")}>{numero(p.lotes)}</td>
+                    <td className={cn(tabela.td, "text-right whitespace-nowrap tabular-nums")}>
                       {numero(p.quantidadePrevista)} {p.unidade}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
+                    <td className={cn(tabela.td, "text-right whitespace-nowrap tabular-nums")}>
                       {numero(p.quantidadeProduzida)} {p.unidade}
                     </td>
-                    <td
-                      className={cn(
-                        "px-4 py-2.5 text-right font-bold tabular-nums",
-                        corTom[tomVariacao(r.variacaoRendimentoPct, true)],
-                      )}
-                    >
-                      {pct(r.variacaoRendimentoPct, 1, true)}
+                    <td className={cn(tabela.td, "text-right")}>
+                      <Selo
+                        tom={
+                          { bom: "bom", ruim: "ruim", apagado: "neutro" }[
+                            tomVariacao(r.variacaoRendimentoPct, true)
+                          ] as "bom" | "ruim" | "neutro"
+                        }
+                        className="text-meta tabular-nums"
+                      >
+                        {pct(r.variacaoRendimentoPct, 1, true)}
+                      </Selo>
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">{moeda(p.custoReal)}</td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
+                    <td className={cn(tabela.td, "text-right tabular-nums")}>
+                      {moeda(p.custoReal)}
+                    </td>
+                    <td className={cn(tabela.td, "text-right text-brand-muted tabular-nums")}>
                       {moedaUnitaria(r.custoUnitarioPrevisto)}
                     </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums">
+                    <td className={cn(tabela.td, "text-right font-medium tabular-nums")}>
                       {moedaUnitaria(r.custoUnitarioReal)}
                     </td>
                     <td
                       className={cn(
-                        "px-4 py-2.5 text-right tabular-nums",
+                        tabela.td,
+                        "text-right font-medium tabular-nums",
                         corTom[tomVariacao(r.variacaoCustoUnitarioPct, false)],
                       )}
                     >
@@ -200,7 +242,7 @@ function Producoes() {
             </table>
           </div>
         )}
-        <div className="border-t border-border px-4 py-2 font-mono text-[11px] text-muted-foreground">
+        <div className={tabela.rodape}>
           Registrar produção não movimenta estoque no ERP — é o histórico de custo e rendimento.
           Mostra as 200 mais recentes.
         </div>

@@ -1,35 +1,141 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+/* Fontes do sistema visual (mesmas do HubDrive): Google Sans no texto, Outfit no nome do app */
+@import "@fontsource-variable/google-sans";
+@import "@fontsource-variable/outfit";
 
-@custom-variant dark (&:is(.dark *));
+/* Telas baixas (ex.: notebook 1366×768 com barras do navegador): layout compacto */
+@custom-variant short (@media (max-height: 780px));
 
-/*
- * Design system definition.
- *
- * The @theme inline block maps CSS custom properties to Tailwind utility
- * classes (e.g. --color-primary -> bg-primary, text-primary).
- *
- * The :root and .dark blocks define the actual color values using oklch.
- * All colors MUST use oklch format.
- *
- * To add a new semantic color:
- * 1. Add the variable to :root (light value) and .dark (dark value)
- * 2. Register it in @theme inline as --color-<name>: var(--<name>)
- */
+/* ------------------------------------------------------------------ */
+/*  Identidade visual (a mesma do HubDrive / docs-sevcont)            */
+/* ------------------------------------------------------------------ */
+@theme {
+  --font-sans:
+    "Google Sans Variable", "Google Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+  --font-display: "Outfit Variable", "Google Sans Variable", ui-sans-serif, system-ui, sans-serif;
+
+  --color-brand-navy: #101c45;
+  --color-brand-navy-deep: #0a1350;
+  --color-brand-blue: #2563eb;
+  --color-brand-sky: #38bdf8;
+  --color-brand-purple: #6538e8;
+  --color-brand-indigo: #3f2fbf;
+  --color-brand-bg: #f7f8fc;
+  --color-brand-ink: #172554;
+  --color-brand-muted: #56617f;
+  /* Secundária mais suave (descrições); mantém contraste AA sobre o fundo */
+  --color-brand-subtle: #5f6987;
+  --color-brand-line: #d9deef;
+  --color-brand-lavender: #e7eafb;
+
+  /* ── Escala tipográfica (gera text-micro, text-meta, text-ui…) ── */
+  --text-micro: 0.6875rem; /* 11px · contadores e selos */
+  --text-micro--line-height: 1rem;
+  --text-meta: 0.75rem; /* 12px · metadados, rótulos, cabeçalhos de tabela */
+  --text-meta--line-height: 1.35;
+  --text-ui: 0.8125rem; /* 13px · texto base, navegação, botões, inputs, tabela */
+  --text-ui--line-height: 1.45;
+  --text-ui-lg: 0.875rem; /* 14px · destaques pontuais */
+  --text-ui-lg--line-height: 1.4;
+  --text-title-sm: 1rem; /* 16px · título de cartões */
+  --text-title-sm--line-height: 1.35;
+  --text-title-md: 1.125rem; /* 18px · títulos de modais */
+  --text-title-md--line-height: 1.3;
+  --text-title-lg: 1.375rem; /* 22px · título da página */
+  --text-title-lg--line-height: 1.25;
+
+  /* ── Densidade: alturas e larguras (gera h-control, w-sidebar…) ── */
+  --spacing-control-sm: 2rem; /* 32px · botões compactos, ações da linha */
+  --spacing-control: 2.25rem; /* 36px · botões de ação, busca, filtros */
+  --spacing-control-lg: 2.5rem; /* 40px · campos e botões de modais */
+  --spacing-row: 2.75rem; /* 44px · linha da tabela */
+  --spacing-row-header: 2.5rem; /* 40px · cabeçalho da tabela */
+  --spacing-topbar: 3.75rem; /* 60px · barra superior */
+  --spacing-sidebar: 15rem; /* 240px · barra lateral expandida */
+  --spacing-sidebar-collapsed: 4.5rem; /* 72px · barra lateral recolhida */
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-float-slow: float-soft 8s ease-in-out infinite;
+  --animate-glow: glow 4s ease-in-out infinite;
+  --animate-fade-up: fade-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-10px);
+    }
+  }
+  @keyframes float-soft {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-6px);
+    }
+  }
+  @keyframes glow {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Tokens shadcn/ui mapeados para a paleta                           */
+/* ------------------------------------------------------------------ */
+:root {
+  --radius: 0.625rem;
+
+  --background: #f4f6fc;
+  --foreground: #172554;
+  --card: #ffffff;
+  --card-foreground: #172554;
+  --popover: #ffffff;
+  --popover-foreground: #172554;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1fb;
+  --secondary-foreground: #172554;
+  --muted: #f1f3fa;
+  --muted-foreground: #56617f;
+  --accent: #eef2ff;
+  --accent-foreground: #172554;
+  --destructive: #e5484d;
+  /* Verde e âmbar dos resultados (lucro, rendimento, avisos) */
+  --success: #16a34a;
+  --warning: #d97706;
+  --border: #d9deef;
+  --input: #d9deef;
+  --ring: #2563eb;
+}
 
 @theme inline {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
-  --color-sunken: var(--surface-sunken);
-  --color-grid: var(--grid-line);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --radius-2xl: calc(var(--radius) + 8px);
-  --radius-3xl: calc(var(--radius) + 12px);
-  --radius-4xl: calc(var(--radius) + 16px);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -38,8 +144,6 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-brand: var(--brand);
-  --color-brand-foreground: var(--brand-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -47,174 +151,147 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-ring-offset-background: var(--background);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-}
-
-:root {
-  /* Tema claro, igual ao Gerenciador de Versão. Marca: #172A4E. */
-  --radius: 0.25rem;
-  --background: oklch(0.982 0.003 255);
-  --foreground: oklch(0.25 0.03 262);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.25 0.03 262);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.25 0.03 262);
-  --primary: oklch(0.29 0.071 262); /* #172A4E */
-  --primary-foreground: oklch(0.98 0.005 255);
-  --secondary: oklch(0.955 0.006 255);
-  --secondary-foreground: oklch(0.25 0.03 262);
-  --muted: oklch(0.94 0.006 255);
-  --muted-foreground: oklch(0.52 0.02 258);
-  --accent: oklch(0.55 0.13 158);
-  --accent-foreground: oklch(0.98 0.01 158);
-  --destructive: oklch(0.56 0.2 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.9 0.008 255);
-  --input: oklch(0.9 0.008 255);
-  --ring: oklch(0.29 0.071 262);
-  --chart-1: oklch(0.29 0.071 262);
-  --chart-2: oklch(0.55 0.13 158);
-  --chart-3: oklch(0.6 0.05 250);
-  --chart-4: oklch(0.56 0.2 25);
-  --chart-5: oklch(0.6 0.1 220);
-  --sidebar: oklch(0.975 0.004 255);
-  --sidebar-foreground: oklch(0.25 0.03 262);
-  --sidebar-primary: oklch(0.29 0.071 262);
-  --sidebar-primary-foreground: oklch(0.98 0.005 255);
-  --sidebar-accent: oklch(0.955 0.006 255);
-  --sidebar-accent-foreground: oklch(0.25 0.03 262);
-  --sidebar-border: oklch(0.9 0.008 255);
-  --sidebar-ring: oklch(0.29 0.071 262);
-  --surface-sunken: oklch(0.965 0.005 255);
-  --grid-line: oklch(0.94 0.005 255);
-  --brand: oklch(0.29 0.071 262); /* #172A4E */
-  --brand-foreground: oklch(0.96 0.01 255);
-}
-
-/* Tema escuro (o original), ligado pela classe "dark" no <html>. */
-.dark {
-  --background: oklch(0.17 0.006 250);
-  --foreground: oklch(0.92 0.01 90);
-  --card: oklch(0.205 0.007 250);
-  --card-foreground: oklch(0.92 0.01 90);
-  --popover: oklch(0.22 0.008 250);
-  --popover-foreground: oklch(0.92 0.01 90);
-  --primary: oklch(0.72 0.12 262);
-  --primary-foreground: oklch(0.29 0.071 262);
-  --secondary: oklch(0.25 0.008 250);
-  --secondary-foreground: oklch(0.9 0.01 90);
-  --muted: oklch(0.23 0.007 250);
-  --muted-foreground: oklch(0.62 0.012 250);
-  --accent: oklch(0.78 0.14 160);
-  --accent-foreground: oklch(0.18 0.03 160);
-  --destructive: oklch(0.65 0.2 25);
-  --destructive-foreground: oklch(0.98 0 0);
-  --border: oklch(0.3 0.008 250);
-  --input: oklch(0.3 0.008 250);
-  --ring: oklch(0.72 0.12 262);
-  --chart-1: oklch(0.72 0.12 262);
-  --chart-2: oklch(0.78 0.14 160);
-  --chart-3: oklch(0.6 0.05 250);
-  --chart-4: oklch(0.65 0.2 25);
-  --chart-5: oklch(0.7 0.1 220);
-  --sidebar: oklch(0.2 0.007 250);
-  --sidebar-foreground: oklch(0.92 0.01 90);
-  --sidebar-primary: oklch(0.72 0.12 262);
-  --sidebar-primary-foreground: oklch(0.29 0.071 262);
-  --sidebar-accent: oklch(0.25 0.008 250);
-  --sidebar-accent-foreground: oklch(0.92 0.01 90);
-  --sidebar-border: oklch(0.3 0.008 250);
-  --sidebar-ring: oklch(0.72 0.12 262);
-  --surface-sunken: oklch(0.145 0.005 250);
-  --grid-line: oklch(0.24 0.007 250);
-  --brand: oklch(0.29 0.071 262); /* #172A4E */
-  --brand-foreground: oklch(0.92 0.01 90);
-  color-scheme: dark;
 }
 
 @layer base {
   * {
-    border-color: var(--color-border);
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  /*
+   * Escala FIXA da tela de login (classe aplicada pela própria tela). O rem não
+   * acompanha o tamanho da janela: o login tem sempre o mesmo tamanho e, em
+   * monitores grandes, o cartão apenas fica centralizado.
+   */
+  @media (max-width: 639px) {
+    html.auth-scale {
+      font-size: 12.5px;
+    }
+  }
+  @media (min-width: 640px) and (max-width: 1023px) {
+    html.auth-scale {
+      font-size: 14px;
+    }
+  }
+  @media (min-width: 1024px) {
+    html.auth-scale {
+      font-size: 12px;
+    }
   }
 
   body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+    /* Texto base do sistema: 13px / 1.45 */
+    @apply bg-background font-sans text-ui text-foreground;
+    text-rendering: optimizeLegibility;
   }
-}
 
-@layer base {
-  body {
-    font-family: var(--font-sans);
-    background-image:
-      linear-gradient(var(--grid-line) 1px, transparent 1px),
-      linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
-    background-size: 32px 32px;
-    background-attachment: fixed;
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
+
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
+
+  /* Campos numéricos: sem as setinhas do navegador */
   input::-webkit-outer-spin-button,
   input::-webkit-inner-spin-button {
     -webkit-appearance: none;
   }
 }
-@utility label-tech {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
-}
-@utility field-tech {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 2px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-  padding: 6px 8px;
-  color: var(--foreground);
-  outline: none;
-  &:focus {
-    border-color: var(--primary);
-    box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 12%, transparent);
-  }
-  &::placeholder {
-    color: color-mix(in oklch, var(--muted-foreground) 45%, transparent);
-    font-style: italic;
+
+/*
+ * Foco acessível e nítido (sem halo/desfoque): contorno sólido de 2px
+ * afastado do elemento. Usado em botões, links e controles.
+ */
+@utility focus-ring {
+  &:focus-visible {
+    outline: 2px solid var(--color-brand-blue);
+    outline-offset: 2px;
   }
 }
-@keyframes blink {
-  50% {
-    opacity: 0.2;
+
+@layer utilities {
+  .text-gradient-brand {
+    background-image: linear-gradient(100deg, #3b9bff 0%, #2f74f5 45%, #2563eb 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .bg-gradient-brand {
+    background-image: linear-gradient(90deg, #3a2bb8 0%, #3d3fd0 22%, #2f63ea 62%, #2f8cff 100%);
+  }
+  .bg-gradient-badge {
+    background-image: radial-gradient(120% 120% at 30% 20%, #5b4cf0 0%, #3b30c4 55%, #2d24a3 100%);
   }
 }
-@utility animate-blink {
-  animation: blink 1.2s steps(1) infinite;
-}
-@keyframes scan {
-  from {
-    transform: translateX(-100%);
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
-  to {
-    transform: translateX(400%);
+}
+
+/*
+ * Autopreenchimento do navegador (senhas e usuários salvos): uma sombra interna
+ * branca cobre o fundo azul-claro do Chrome. Fora de @layer de propósito, para
+ * vencer os utilitários do Tailwind.
+ */
+input:is(:-webkit-autofill, :autofill) {
+  -webkit-text-fill-color: var(--color-brand-ink);
+  caret-color: var(--color-brand-ink);
+  box-shadow:
+    inset 0 0 0 1000px #ffffff,
+    0 1px 2px 0 rgba(16, 28, 69, 0.05);
+  transition:
+    background-color 600000s 0s,
+    color 600000s 0s,
+    border-color 150ms;
+}
+
+input:is(:-webkit-autofill, :autofill):focus {
+  box-shadow:
+    inset 0 0 0 1px var(--color-brand-blue),
+    inset 0 0 0 1000px #ffffff;
+}
+
+input[aria-invalid="true"]:is(:-webkit-autofill, :autofill):focus {
+  box-shadow:
+    inset 0 0 0 1px var(--color-destructive),
+    inset 0 0 0 1000px #ffffff;
+}
+
+/*
+ * Login no celular/tablet: o texto dos campos nunca fica abaixo de 16px (o iOS
+ * dá zoom ao tocar em campo menor).
+ */
+@media (max-width: 1023px) {
+  html.auth-scale input:not([type="checkbox"], [type="radio"]) {
+    font-size: max(16px, 1.2rem);
   }
 }
-@utility animate-scan {
-  animation: scan 1.4s linear infinite;
+
+/*
+ * Decoração do login (painel azul): flutuar e brilhar rodam 3 ciclos e param na
+ * posição de repouso — animação contínua deixa o processador ocupado à toa.
+ */
+.decoracao-com-pausa [class*="animate-float"],
+.decoracao-com-pausa [class*="animate-glow"] {
+  animation-iteration-count: 3;
 }

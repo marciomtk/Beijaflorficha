@@ -2,8 +2,18 @@
 // Authorization (nunca em cookie) e fica no sessionStorage — ou no localStorage com
 // "manter conectado". Toda a regra de acesso ao ERP fica na bjapi: este app nunca vê a senha do ERP.
 
+declare global {
+  interface Window {
+    /** Posto na página pelo servidor de produção (lê o .env ao subir): troca a API sem novo build. */
+    __FICHA_CONFIG__?: { apiUrl?: string };
+  }
+}
+
+// Prioridade: o endereço posto pelo servidor (.env do Plesk) > o gravado no build (.env.production).
 export const API_URL = (
-  (import.meta.env["VITE_API_URL"] as string | undefined) ?? "http://localhost:3006/api"
+  (typeof window !== "undefined" ? window.__FICHA_CONFIG__?.apiUrl : undefined) ??
+  (import.meta.env["VITE_API_URL"] as string | undefined) ??
+  "http://localhost:3006/api"
 ).replace(/\/$/, "");
 
 const CHAVE = "beijaflorficha.sessao";

@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { classeEntrada } from "@/components/base";
 import { buscarCustos, type ProdutoCusto } from "@/lib/dados";
 import { moedaUnitaria } from "@/lib/formato";
 import { cn } from "@/lib/utils";
@@ -61,11 +62,14 @@ export function ProdutoBusca({
   return (
     <div ref={caixa} className={cn("relative", className)}>
       <Search
-        size={13}
-        className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-brand-muted"
+        aria-hidden="true"
       />
       <input
-        className="field-tech w-full pl-8"
+        className={cn(classeEntrada, "pl-9")}
+        role="combobox"
+        aria-expanded={aberto && busca.length >= 2}
+        aria-autocomplete="list"
         value={texto}
         placeholder={placeholder}
         autoFocus={autoFocus}
@@ -89,12 +93,12 @@ export function ProdutoBusca({
         }}
       />
       {aberto && busca.length >= 2 && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 max-h-80 overflow-auto border border-border bg-popover shadow-lg">
+        <div className="absolute top-full right-0 left-0 z-30 mt-1.5 max-h-80 overflow-auto rounded-lg border border-[#e6e9f5] bg-white p-1 shadow-[0_18px_40px_-14px_rgba(16,28,69,0.28)] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
           {isFetching && !data && (
-            <div className="px-3 py-2 font-mono text-xs text-muted-foreground">Buscando…</div>
+            <div className="px-3 py-2 text-ui text-brand-muted">Buscando…</div>
           )}
           {data && itens.length === 0 && (
-            <div className="px-3 py-2 font-mono text-xs text-muted-foreground">
+            <div className="px-3 py-2 text-ui text-brand-muted">
               Nada encontrado no catálogo de custos.
             </div>
           )}
@@ -105,20 +109,25 @@ export function ProdutoBusca({
               onMouseEnter={() => setAtivo(i)}
               onClick={() => escolher(p)}
               className={cn(
-                "grid w-full grid-cols-[64px_1fr_44px_88px] items-center gap-2 px-3 py-1.5 text-left font-mono text-xs",
-                i === ativo ? "bg-primary/10" : "hover:bg-sunken",
+                "grid w-full grid-cols-[64px_1fr_44px_96px] items-center gap-2 rounded-md px-2.5 py-2 text-left text-ui",
+                i === ativo ? "bg-[#f1f3fd]" : "",
               )}
             >
-              <span className="text-primary/80">{p.codigo}</span>
-              <span className="truncate">{p.descricao}</span>
-              <span className="text-muted-foreground">{p.unidade}</span>
-              <span className={cn("text-right tabular-nums", p.custo === 0 && "text-destructive")}>
+              <span className="text-brand-muted tabular-nums">{p.codigo}</span>
+              <span className="truncate font-medium text-brand-ink">{p.descricao}</span>
+              <span className="text-meta text-brand-muted">{p.unidade}</span>
+              <span
+                className={cn(
+                  "text-right tabular-nums",
+                  p.custo === 0 ? "font-medium text-destructive" : "text-brand-ink",
+                )}
+              >
                 {moedaUnitaria(p.custo)}
               </span>
             </button>
           ))}
           {data && data.total > itens.length && (
-            <div className="border-t border-border px-3 py-1.5 font-mono text-[10.5px] text-muted-foreground">
+            <div className="mt-1 border-t border-[#eceef6] px-2.5 pt-1.5 pb-1 text-meta text-brand-subtle">
               {data.total} resultados · refine a busca para ver outros
             </div>
           )}

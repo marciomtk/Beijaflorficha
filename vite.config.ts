@@ -15,6 +15,8 @@ export default defineConfig({
   // 5180 é do alterfiscal e 5183 do painel da loja (BFStore); strictPort falha logo em vez de
   // cair noutra porta.
   vite: { server: { host: "localhost", port: 5185, strictPort: true } },
-  // Servidor Node (.output/server/index.mjs) — o mesmo que o Electron sobe, se o app virar desktop.
+  // Servidor Node (.output/server/index.mjs), com as dependências dentro de .output: é o que o
+  // app.js sobe no Passenger do Plesk (e o que o Electron subiria, se o app virar desktop).
+  // Sem isto o build sairia para Cloudflare (padrão do @lovable.dev/vite-tanstack-config).
   nitro: { preset: "node-server" },
 });

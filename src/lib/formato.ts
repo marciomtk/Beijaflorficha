@@ -57,12 +57,26 @@ export function lerNumero(texto: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Texto para um campo editável (sem separador de milhar, vírgula decimal). */
-export function paraCampo(v: number | null | undefined, max = 4): string {
+/** Casas decimais das quantidades (insumos, rendimento, lotes, produção): 1,000. */
+export const CASAS_QUANTIDADE = 3;
+
+/** Arredonda para `casas` decimais (evita 0,1 + 0,2 = 0,30000000000000004). */
+export function arredondar(v: number, casas: number): number {
+  const f = 10 ** casas;
+  return Math.round((v + Number.EPSILON) * f) / f;
+}
+
+/**
+ * Texto para um campo editável (sem separador de milhar, vírgula decimal). `min` fixa as
+ * casas mostradas: paraCampo(1, 3, 3) → "1,000".
+ */
+export function paraCampo(v: number | null | undefined, max = 4, min = 0): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "";
-  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: max, useGrouping: false }).format(
-    v,
-  );
+  return new Intl.NumberFormat("pt-BR", {
+    minimumFractionDigits: Math.min(min, max),
+    maximumFractionDigits: max,
+    useGrouping: false,
+  }).format(v);
 }
 
 /** Data (AAAA-MM-DD ou ISO de um campo @db.Date) → dd/mm/aaaa, sem deslocar fuso. */

@@ -1,6 +1,22 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Check, Factory, PackagePlus, Pencil, RotateCcw, Trash2, X } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgePercent,
+  Check,
+  Factory,
+  History,
+  NotebookPen,
+  Package,
+  PackagePlus,
+  Pencil,
+  Receipt,
+  RotateCcw,
+  Tag,
+  Trash2,
+  Wheat,
+  X,
+} from "lucide-react";
 import {
   Campo,
   Carregando,
@@ -8,11 +24,22 @@ import {
   Mensagem,
   NumeroInput,
   Secao,
+  Selo,
+  Titulo,
   classeBotao,
+  classeCampo,
+  classeEntrada,
+  classeTextoLongo,
   corTom,
+  tabela,
   tomVariacao,
 } from "@/components/base";
 import { ProdutoBusca } from "@/components/ProdutoBusca";
+import { useConfirmacao } from "@/components/comum/Confirmacao";
+import { LoadingButton } from "@/components/comum/LoadingButton";
+import { notify } from "@/components/comum/notify";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { mensagemDeErro } from "@/lib/api";
 import {
   CHAVES_PCT,
@@ -38,7 +65,14 @@ import {
   type ProdutoCusto,
 } from "@/lib/dados";
 import { resultadoDe, resumoFicha } from "@/lib/ficha";
-import { data as fmtData, moeda, moedaUnitaria, numero, pct } from "@/lib/formato";
+import {
+  CASAS_QUANTIDADE,
+  data as fmtData,
+  moeda,
+  moedaUnitaria,
+  numero,
+  pct,
+} from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/fichas/$id")({
@@ -81,8 +115,15 @@ type Estado = {
 };
 
 const pctsVazios = Object.fromEntries(CHAVES_PCT.map((k) => [k, null])) as PercentuaisFicha;
-let seq = 0;
-const novaChave = () => `i${++seq}`;
+/**
+ * Chave de cada linha do editor. Aleatória de propósito: um contador no módulo volta a zero
+ * quando o Vite recarrega o arquivo (HMR) e repetia chaves de linhas já na tela, fazendo uma
+ * edição de custo valer para vários insumos. randomUUID só existe em https/localhost.
+ */
+const novaChave = () =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
 function estadoInicial(f: FichaDetalhe | undefined): Estado {
   if (!f) {
@@ -207,7 +248,7 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
   const [inicial, setInicial] = useState(() => estadoInicial(ficha));
   const [e, setE] = useState<Estado>(inicial);
   const [erros, setErros] = useState<string[]>([]);
-  const [aviso, setAviso] = useState("");
+  const { confirmar, dialogo } = useConfirmacao();
   const [baseCusto, setBaseCusto] = useState<"previsto" | "real">("previsto");
   const [precoSimulado, setPrecoSimulado] = useState<number | null>(ficha?.produto?.venda ?? null);
   const producoes = ficha?.producoes ?? [];
@@ -313,7 +354,6 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
   };
 
   const gravar = async () => {
-    setAviso("");
     const p = problemas(e);
     setErros(p);
     const dados = paraEnvio(e);
@@ -321,11 +361,12 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
     try {
       const salva = await salvar.mutateAsync({ id, dados });
       if (!id) {
+        notify.success("Ficha criada", e.produto?.descricao);
         await navigate({ to: "/fichas/$id", params: { id: salva.id }, replace: true });
         return;
       }
       setInicial(e);
-      setAviso("Ficha salva.");
+      notify.success("Ficha salva", e.produto?.descricao);
     } catch (err) {
       setErros([mensagemDeErro(err)]);
     }
@@ -333,9 +374,14 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
 
   const apagar = async () => {
     if (!id) return;
-    if (!window.confirm(`Excluir a ficha de "${e.produto?.descricao ?? ""}"?`)) return;
+    const ok = await confirmar({
+      titulo: "Excluir esta ficha?",
+      descricao: `A ficha de "${e.produto?.descricao ?? ""}" e a composição dela serão apagadas. Isso não pode ser desfeito.`,
+    });
+    if (!ok) return;
     try {
       await excluir.mutateAsync(id);
+      notify.success("Ficha excluída", e.produto?.descricao);
       await navigate({ to: "/" });
     } catch (err) {
       setErros([mensagemDeErro(err)]);
@@ -345,54 +391,64 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
   const unidadeFinal = normalizarUnidade(e.unidadeRendimento) || "UN";
 
   return (
-    <div className="space-y-6">
-      {/* Cabeçalho */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <div className="space-y-5">
+      <Titulo
+        antes={
           <Link
             to="/"
-            className="flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground hover:text-primary"
+            className="focus-ring mb-1 inline-flex items-center gap-1.5 rounded-sm text-meta font-medium text-brand-muted transition-colors hover:text-brand-blue"
           >
-            <ArrowLeft size={12} /> FICHAS
+            <ArrowLeft className="size-3.5" /> Fichas técnicas
           </Link>
-          <h2 className="mt-1 font-mono text-lg font-bold tracking-[0.15em]">
-            {id ? "FICHA TÉCNICA" : "NOVA FICHA TÉCNICA"}
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            {e.produto
-              ? e.produto.descricao
-              : "Escolha o produto final, monte a composição e veja o preço sugerido."}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {alterado && (
-            <span className="font-mono text-[11px] text-[#d99a2b]">● alterações não salvas</span>
-          )}
-          {id && (
-            <Link
-              to="/producoes/nova"
-              search={{ fichaId: id }}
-              className={classeBotao("acento")}
-              disabled={alterado || !e.ativo}
-              title={alterado ? "Salve a ficha antes" : !e.ativo ? "Ficha desativada" : undefined}
+        }
+        titulo={id ? (e.produto?.descricao ?? "Ficha técnica") : "Nova ficha técnica"}
+        descricao={
+          id
+            ? "Composição, custo por unidade, preço sugerido e produções registradas."
+            : "Escolha o produto final, monte a composição e veja o preço sugerido."
+        }
+        acoes={
+          <>
+            {alterado && (
+              <Selo tom="aviso" className="h-6 px-2.5 text-meta">
+                <span className="size-1.5 rounded-full bg-current" /> Alterações não salvas
+              </Selo>
+            )}
+            {id && (
+              <Link
+                to="/producoes/nova"
+                search={{ fichaId: id }}
+                className={classeBotao(
+                  "contorno",
+                  "aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+                )}
+                disabled={alterado || !e.ativo}
+                title={alterado ? "Salve a ficha antes" : !e.ativo ? "Ficha desativada" : undefined}
+              >
+                <Factory /> Registrar produção
+              </Link>
+            )}
+            {id && producoes.length === 0 && (
+              <button
+                onClick={apagar}
+                className={classeBotao("perigo")}
+                disabled={excluir.isPending}
+              >
+                <Trash2 /> Excluir
+              </button>
+            )}
+            <LoadingButton
+              variant="brand"
+              onClick={gravar}
+              loading={salvar.isPending}
+              loadingText="Salvando…"
+              icon={<Check />}
             >
-              <Factory size={13} /> REGISTRAR PRODUÇÃO
-            </Link>
-          )}
-          {id && producoes.length === 0 && (
-            <button onClick={apagar} className={classeBotao("perigo")} disabled={excluir.isPending}>
-              <Trash2 size={13} /> EXCLUIR
-            </button>
-          )}
-          <button
-            onClick={gravar}
-            className={classeBotao("primario", "px-5")}
-            disabled={salvar.isPending}
-          >
-            <Check size={13} /> {salvar.isPending ? "SALVANDO…" : "SALVAR FICHA"}
-          </button>
-        </div>
-      </div>
+              Salvar ficha
+            </LoadingButton>
+          </>
+        }
+      />
 
       {erros.length > 0 && (
         <Mensagem tipo="erro">
@@ -407,24 +463,32 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
           )}
         </Mensagem>
       )}
-      {aviso && !alterado && <Mensagem tipo="ok">{aviso}</Mensagem>}
 
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_330px]">
-        <div className="min-w-0 space-y-6">
-          {/* 01 · Produto final */}
-          <Secao rotulo="01 · Produto final" destaque>
+      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="min-w-0 space-y-5">
+          <Secao
+            rotulo="Produto final"
+            descricao="O que esta ficha produz"
+            icone={Package}
+            destaque
+          >
             <div className="grid gap-5 px-5 py-5 md:grid-cols-[1fr_auto]">
               <div className="min-w-0">
                 {e.produto ? (
-                  <div className="flex items-start justify-between gap-4 border border-border bg-sunken px-4 py-3">
+                  <div className="flex items-start justify-between gap-4 rounded-lg border border-[#e6e9f4] bg-[#fafbfe] px-4 py-3">
                     <div className="min-w-0">
-                      <div className="font-mono text-[11px] text-primary/80">
-                        CÓD. {e.produto.codigo} · {e.produto.unidade}
+                      <div className="flex items-center gap-1.5">
+                        <Selo tom="marca">Cód. {e.produto.codigo}</Selo>
+                        <Selo>{e.produto.unidade}</Selo>
                       </div>
-                      <div className="truncate text-lg font-semibold">{e.produto.descricao}</div>
-                      <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+                      <div className="mt-1.5 text-title-sm font-semibold break-words text-brand-navy">
+                        {e.produto.descricao}
+                      </div>
+                      <div className="mt-0.5 text-meta text-brand-muted">
                         Preço de venda no ERP:{" "}
-                        <span className="text-foreground">{moedaUnitaria(e.produto.venda)}</span>
+                        <span className="font-semibold text-brand-ink tabular-nums">
+                          {moedaUnitaria(e.produto.venda)}
+                        </span>
                         {e.produto.custo !== null && e.produto.custo > 0 && (
                           <> · custo cadastrado no ERP: {moedaUnitaria(e.produto.custo)}</>
                         )}
@@ -432,9 +496,9 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
                     </div>
                     <button
                       onClick={() => up({ produto: null })}
-                      className="shrink-0 font-mono text-[11px] text-muted-foreground hover:text-primary"
+                      className={classeBotao("contorno", "h-control-sm shrink-0 px-3")}
                     >
-                      TROCAR
+                      Trocar
                     </button>
                   </div>
                 ) : (
@@ -460,27 +524,37 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
                     />
                   </Campo>
                 )}
-                <label className="mt-3 flex cursor-pointer items-center gap-2 font-mono text-[11px] text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    className="accent-primary"
+                <div className="mt-3 flex items-start gap-2">
+                  <Checkbox
+                    id="ficha-ativa"
+                    className="mt-0.5"
                     checked={e.ativo}
-                    onChange={(ev) => up({ ativo: ev.target.checked })}
+                    onCheckedChange={(v) => up({ ativo: v === true })}
                   />
-                  Ficha ativa (desative em vez de excluir quando já houver produções)
-                </label>
+                  <Label
+                    htmlFor="ficha-ativa"
+                    className="block cursor-pointer text-ui leading-snug font-normal"
+                  >
+                    <span className="font-medium text-brand-ink">Ficha ativa</span>{" "}
+                    <span className="text-brand-muted">
+                      (desative em vez de excluir quando já houver produções)
+                    </span>
+                  </Label>
+                </div>
               </div>
-              <div className="grid grid-cols-[120px_80px] gap-3 self-start">
+              <div className="grid grid-cols-[130px_90px] gap-3 self-start">
                 <Campo rotulo="Rendimento" dica="por receita / lote">
                   <NumeroInput
                     valor={e.rendimento}
                     onChange={(v) => up({ rendimento: v })}
+                    casas={CASAS_QUANTIDADE}
+                    fixo
                     ariaLabel="Rendimento"
                   />
                 </Campo>
                 <Campo rotulo="Unidade">
                   <input
-                    className="field-tech w-full uppercase"
+                    className={cn(classeEntrada, "uppercase")}
                     maxLength={10}
                     value={e.unidadeRendimento}
                     onChange={(ev) => up({ unidadeRendimento: ev.target.value.toUpperCase() })}
@@ -488,35 +562,34 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
                 </Campo>
               </div>
             </div>
-            <div className="border-t border-dashed border-border px-5 py-2 font-mono text-[11px] text-muted-foreground">
+            <div className={tabela.rodape}>
               Produto preparado um a um (ex.: cachorro-quente) rende 1 UN; receita em lote (ex.:
               pão) rende o total do lote, como 200 UN.
             </div>
           </Secao>
 
-          {/* 02 · Composição */}
           <Secao
-            rotulo="02 · Composição · ingredientes e matérias-primas"
-            direita={<span className="label-tech">{e.itens.length} itens</span>}
+            rotulo="Composição"
+            descricao="Ingredientes e matérias-primas de uma receita"
+            icone={Wheat}
+            direita={
+              <Selo tom="marca" className="text-meta">
+                {e.itens.length} {e.itens.length === 1 ? "item" : "itens"}
+              </Selo>
+            }
           >
             {e.itens.length > 0 && (
               <div className="overflow-x-auto">
-                <table className="w-full font-mono text-xs">
+                <table className={cn(tabela.tabela, "min-w-[780px]")}>
                   <thead>
-                    <tr className="border-b border-border text-left">
-                      <th className="label-tech px-3 py-2 font-normal">Insumo</th>
-                      <th className="label-tech w-28 px-2 py-2 text-right font-normal">
-                        Quantidade
-                      </th>
-                      <th className="label-tech w-24 px-2 py-2 font-normal">Un. receita</th>
-                      <th className="label-tech w-44 px-2 py-2 font-normal">Conversão</th>
-                      <th className="label-tech w-36 px-2 py-2 text-right font-normal">
-                        Custo / un. ERP
-                      </th>
-                      <th className="label-tech w-28 px-3 py-2 text-right font-normal">
-                        Custo na receita
-                      </th>
-                      <th className="w-8" />
+                    <tr className={tabela.cabeca}>
+                      <th className={cn(tabela.th, "pl-5")}>Insumo</th>
+                      <th className={cn(tabela.th, "w-28 px-2 text-right")}>Quantidade</th>
+                      <th className={cn(tabela.th, "w-20 px-2")}>Un. receita</th>
+                      <th className={cn(tabela.th, "w-40 px-2")}>Conversão</th>
+                      <th className={cn(tabela.th, "w-32 px-2 text-right")}>Custo / un. ERP</th>
+                      <th className={cn(tabela.th, "w-28 px-3 text-right")}>Custo na receita</th>
+                      <th className="w-9" />
                     </tr>
                   </thead>
                   <tbody>
@@ -534,11 +607,14 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t border-border bg-sunken">
-                      <td colSpan={5} className="px-3 py-2.5 text-right label-tech">
+                    <tr className="h-row border-t border-[#e6e9f4] bg-[#f6f7fb]">
+                      <td
+                        colSpan={5}
+                        className="px-3 text-right text-meta font-semibold text-brand-muted"
+                      >
                         Custo total da composição
                       </td>
-                      <td className="px-3 py-2.5 text-right text-sm font-bold tabular-nums">
+                      <td className="px-3 text-right text-ui-lg font-semibold text-brand-navy tabular-nums">
                         {moeda(previsto.custoTotal)}
                       </td>
                       <td />
@@ -547,18 +623,23 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
                 </table>
               </div>
             )}
-            <div className="flex flex-wrap items-center gap-3 border-t border-dashed border-border px-5 py-3">
+            <div
+              className={cn(
+                "flex flex-wrap items-center gap-3 px-5 py-3",
+                e.itens.length > 0 && "border-t border-[#eef0f7]",
+              )}
+            >
               <ProdutoBusca
                 className="min-w-[280px] flex-1"
-                placeholder="+ Adicionar insumo do catálogo (descrição, código ou código de barras)"
+                placeholder="Adicionar insumo do catálogo (descrição, código ou código de barras)"
                 excluir={e.produto ? [e.produto.codigo] : []}
                 onEscolher={adicionarDoCatalogo}
               />
-              <button onClick={adicionarAvulso} className={classeBotao("fantasma")}>
-                <PackagePlus size={13} /> ITEM AVULSO
+              <button onClick={adicionarAvulso} className={classeBotao("contorno")}>
+                <PackagePlus /> Item avulso
               </button>
             </div>
-            <div className="border-t border-border px-5 py-2 font-mono text-[10.5px] text-muted-foreground">
+            <div className={tabela.rodape}>
               Custo na receita = quantidade ÷ conversão × custo por unidade do ERP · KG↔G e L↔ML
               convertem sozinhos; caixa, pacote ou unidade usada em gramas pedem o fator · item
               avulso (gás, embalagem, mão de obra) tem custo digitado
@@ -584,10 +665,10 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
             simulacao={simulacao}
           />
 
-          <Secao rotulo="Observações · modo de preparo">
+          <Secao rotulo="Observações" descricao="Modo de preparo e cuidados" icone={NotebookPen}>
             <div className="p-5">
               <textarea
-                className="field-tech min-h-20 w-full font-sans"
+                className={cn(classeTextoLongo, "min-h-24 resize-y")}
                 maxLength={5000}
                 value={e.observacoes}
                 placeholder="Modo de preparo, tempo de forno, cuidados…"
@@ -600,9 +681,9 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
         </div>
 
         {/* Resumo lateral */}
-        <aside className="space-y-4 xl:sticky xl:top-6">
-          <Secao rotulo="Resumo dos custos">
-            <div className="divide-y divide-border">
+        <aside className="space-y-4 xl:sticky xl:top-[calc(var(--spacing-topbar)+1.25rem)]">
+          <Secao rotulo="Resumo dos custos" icone={Receipt}>
+            <div className="divide-y divide-[#eef0f7]">
               <Indicador rotulo="Custo total da receita" valor={moeda(previsto.custoTotal)} />
               <Indicador
                 rotulo={`Rendimento previsto`}
@@ -627,8 +708,8 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
               )}
             </div>
           </Secao>
-          <Secao rotulo="Preço e lucratividade" destaque>
-            <div className="divide-y divide-border">
+          <Secao rotulo="Preço e lucratividade" icone={Tag} destaque>
+            <div className="divide-y divide-[#eef0f7]">
               <Indicador
                 rotulo={`Preço sugerido por ${unidadeFinal}`}
                 valor={r.sugerido?.viavel ? moedaUnitaria(r.sugerido.preco) : "inviável"}
@@ -663,8 +744,8 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
             </div>
           </Secao>
           {ultima && resUltima && (
-            <Secao rotulo={`Última produção · ${fmtData(ultima.data)}`}>
-              <div className="grid grid-cols-2 divide-x divide-border">
+            <Secao rotulo="Última produção" descricao={fmtData(ultima.data)} icone={History}>
+              <div className="grid grid-cols-2 divide-x divide-[#eef0f7]">
                 <Indicador
                   rotulo="Rendimento"
                   valor={pct(resUltima.variacaoRendimentoPct, 1, true)}
@@ -682,6 +763,7 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
           )}
         </aside>
       </div>
+      {dialogo}
     </div>
   );
 }
@@ -713,33 +795,33 @@ function LinhaItem({
   const listaId = `un-${i.chave}`;
 
   return (
-    <tr className="border-b border-border/60 align-top hover:bg-sunken/60">
-      <td className="px-3 py-2">
+    <tr className="border-t border-[#eef0f7] align-top transition-colors hover:bg-[#fafbfe]">
+      <td className="py-2 pr-2 pl-5">
         {avulso ? (
-          <div className="flex items-center gap-2">
-            <span className="shrink-0 bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
-              AVULSO
-            </span>
+          <div className="min-w-[180px]">
             <input
-              className="field-tech w-full"
+              className={cn(classeCampo, "h-control-sm")}
               placeholder="Ex.: gás, embalagem, mão de obra"
               maxLength={255}
               value={i.descricao}
+              aria-label="Descrição do item avulso"
               onChange={(ev) => onAlterar({ descricao: ev.target.value })}
             />
+            <Selo className="mt-1">Item avulso</Selo>
           </div>
         ) : (
-          <div className="pt-1.5">
-            <span className="text-primary/80">{i.produtoCodigo}</span> <span>{i.descricao}</span>
+          <div className="min-w-[180px] pt-1">
+            <div className="leading-snug font-medium text-brand-ink">{i.descricao}</div>
+            <div className="text-meta text-brand-subtle tabular-nums">Código {i.produtoCodigo}</div>
           </div>
         )}
         {unidadeMudou && (
-          <div className="mt-1 text-[10.5px] text-[#a36b00] dark:text-[#f0b44c]">
+          <div className="mt-1 text-meta text-warning">
             A unidade no ERP mudou de {i.unidadeErp} para {i.unidadeErpAtual}: confira a conversão.
           </div>
         )}
         {!avulso && i.custoManual === null && (i.custoImportado ?? 0) === 0 && (
-          <div className="mt-1 text-[10.5px] text-destructive">
+          <div className="mt-1 text-meta text-destructive">
             Custo zero no ERP — informe o custo.
           </div>
         )}
@@ -748,15 +830,19 @@ function LinhaItem({
         <NumeroInput
           valor={i.quantidade}
           onChange={(v) => onAlterar({ quantidade: v })}
+          casas={CASAS_QUANTIDADE}
+          fixo
           ariaLabel="Quantidade"
+          compacto
         />
       </td>
       <td className="px-2 py-2">
         <input
-          className="field-tech w-full uppercase"
+          className={cn(classeCampo, "h-control-sm uppercase")}
           list={listaId}
           maxLength={10}
           value={i.unidade}
+          aria-label="Unidade na receita"
           onChange={(ev) => onUnidade(ev.target.value.toUpperCase())}
         />
         <datalist id={listaId}>
@@ -767,10 +853,11 @@ function LinhaItem({
       </td>
       <td className="px-2 py-2">
         {avulso && (
-          <div className="mb-1 flex items-center gap-1 text-[10.5px] text-muted-foreground">
+          <div className="mb-1.5 flex items-center gap-1.5 text-meta whitespace-nowrap text-brand-muted">
             custo por
             <input
-              className="field-tech w-14 px-1.5 py-0.5 uppercase"
+              className={cn(classeCampo, "h-7 w-16 px-2 uppercase")}
+              aria-label="Unidade do custo"
               maxLength={10}
               value={i.unidadeErp}
               onChange={(ev) => {
@@ -784,19 +871,20 @@ function LinhaItem({
           </div>
         )}
         {auto !== null ? (
-          <div className="pt-1.5 text-muted-foreground">
+          <div className="flex min-h-control-sm items-center text-meta text-brand-muted">
             {auto === 1 ? "mesma unidade" : `1 ${i.unidadeErp} = ${numero(auto)} ${i.unidade}`}
           </div>
         ) : (
-          <div className="flex items-center gap-1.5">
-            <span className="shrink-0 text-muted-foreground">1 {i.unidadeErp} =</span>
+          <div className="flex items-center gap-1.5 text-meta text-brand-muted">
+            <span className="shrink-0">1 {i.unidadeErp} =</span>
             <NumeroInput
-              className="w-20"
+              className="w-[4.5rem]"
               valor={i.fatorConversao}
               onChange={(v) => onAlterar({ fatorConversao: v })}
               ariaLabel="Fator de conversão"
+              compacto
             />
-            <span className="shrink-0 text-muted-foreground">{i.unidade || "?"}</span>
+            <span className="shrink-0">{i.unidade || "?"}</span>
           </div>
         )}
       </td>
@@ -805,60 +893,73 @@ function LinhaItem({
           <div>
             <div className="flex items-center gap-1">
               <NumeroInput
+                className="flex-1"
                 valor={i.custoManual}
                 onChange={(v) => onAlterar({ custoManual: v })}
                 placeholder={avulso ? "custo" : moedaUnitaria(i.custoImportado)}
                 ariaLabel="Custo por unidade do ERP"
+                compacto
               />
               {!avulso && (
                 <button
                   title="Voltar ao custo importado"
+                  aria-label="Voltar ao custo importado"
                   onClick={() => onAlterar({ custoManual: null, editandoCusto: false })}
-                  className="text-muted-foreground hover:text-primary"
+                  className="focus-ring grid size-7 shrink-0 place-items-center rounded-md text-brand-muted hover:bg-[#eef2ff] hover:text-brand-blue"
                 >
-                  <RotateCcw size={12} />
+                  <RotateCcw className="size-3.5" />
                 </button>
               )}
             </div>
             {!avulso && (
-              <div className="mt-1 text-[10.5px] text-muted-foreground">
+              <div className="mt-1 text-meta text-brand-subtle">
                 importado {moedaUnitaria(i.custoImportado)}
               </div>
             )}
           </div>
         ) : (
           <button
-            className="group inline-flex items-center gap-1.5 pt-1.5 tabular-nums"
+            className="group focus-ring inline-flex min-h-control-sm items-center gap-1.5 rounded-md px-1.5 tabular-nums hover:bg-[#f1f3fd]"
             title="Digitar outro custo para esta ficha"
             onClick={() => onAlterar({ editandoCusto: true })}
           >
-            <span className={i.custoManual !== null ? "text-primary" : ""}>
+            <span
+              className={cn(
+                "font-medium",
+                i.custoManual !== null ? "text-brand-blue" : "text-brand-ink",
+              )}
+            >
               {moedaUnitaria(custoUnitarioErp(i))}
             </span>
-            <span className="text-muted-foreground">/{i.unidadeErp}</span>
-            <Pencil size={11} className="text-muted-foreground opacity-0 group-hover:opacity-100" />
+            <span className="text-meta text-brand-subtle">/{i.unidadeErp}</span>
+            <Pencil className="size-3 text-brand-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
           </button>
         )}
       </td>
       <td className="px-3 py-2 text-right">
-        <div className="pt-1.5 font-bold tabular-nums">
+        <div className="flex min-h-control-sm items-center justify-end font-semibold text-brand-navy tabular-nums">
           {moeda(custo, custo > 0 && custo < 0.1 ? 4 : 2)}
         </div>
-        <div className="mt-1 h-[3px] bg-sunken">
-          <div
-            className="h-full bg-primary/60"
-            style={{ width: `${Math.min(100, participacao)}%` }}
-          />
+        <div className="mt-0.5 flex items-center gap-1.5">
+          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[#eef0f7]">
+            <div
+              className="h-full rounded-full bg-gradient-brand"
+              style={{ width: `${Math.min(100, participacao)}%` }}
+            />
+          </div>
+          <span className="w-10 text-right text-micro text-brand-subtle tabular-nums">
+            {pct(participacao)}
+          </span>
         </div>
-        <div className="mt-0.5 text-[10px] text-muted-foreground">{pct(participacao)}</div>
       </td>
-      <td className="px-1 py-2 text-center">
+      <td className="py-2 pr-3 pl-1 text-center">
         <button
           onClick={onRemover}
-          className="pt-1.5 text-muted-foreground hover:text-destructive"
+          className="focus-ring grid size-control-sm place-items-center rounded-md text-brand-muted transition-colors hover:bg-[#fdecec] hover:text-destructive"
           aria-label="Remover insumo"
+          title="Remover insumo"
         >
-          <X size={13} />
+          <X className="size-4" />
         </button>
       </td>
     </tr>
@@ -868,13 +969,13 @@ function LinhaItem({
 // ── Formação de preço ────────────────────────────────────────────────
 
 const CORES_PARTES: Record<string, string> = {
-  custo: "bg-primary",
-  impostosPct: "bg-[#c0504d]",
-  cartaoPct: "bg-[#d99a2b]",
-  comissaoPct: "bg-[#8064a2]",
-  outrasPct: "bg-[#7f8c9a]",
-  despesasAdmPct: "bg-[#4f81bd]",
-  margemPct: "bg-accent",
+  custo: "bg-[#2563eb]",
+  impostosPct: "bg-[#e5484d]",
+  cartaoPct: "bg-[#f59e0b]",
+  comissaoPct: "bg-[#8b5cf6]",
+  outrasPct: "bg-[#94a3b8]",
+  despesasAdmPct: "bg-[#06b6d4]",
+  margemPct: "bg-[#16a34a]",
 };
 
 function Precificacao({
@@ -916,51 +1017,78 @@ function Precificacao({
 
   return (
     <Secao
-      rotulo="03 · Formação do preço de venda"
+      rotulo="Formação do preço de venda"
+      descricao="Percentuais sobre o preço e o preço que cobre todos eles"
+      icone={BadgePercent}
       direita={
-        <div className="flex items-center gap-1 font-mono text-[11px]">
-          <span className="mr-1 text-muted-foreground">custo base:</span>
-          {(["previsto", "real"] as const).map((b) => (
-            <button
-              key={b}
-              disabled={b === "real" && !podeReal}
-              onClick={() => onBaseCusto(b)}
-              title={
-                b === "real" && !podeReal
-                  ? "Registre uma produção para usar o custo real"
-                  : undefined
-              }
-              className={cn(
-                "border px-2 py-0.5 disabled:opacity-40",
-                baseCusto === b
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {b === "previsto" ? "PREVISTO" : "REAL MÉDIO"}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <span className="text-meta text-brand-muted">Custo base</span>
+          <div
+            role="radiogroup"
+            aria-label="Custo base"
+            className="inline-flex rounded-lg bg-[#f1f3f9] p-0.5"
+          >
+            {(["previsto", "real"] as const).map((b) => (
+              <button
+                key={b}
+                role="radio"
+                aria-checked={baseCusto === b}
+                disabled={b === "real" && !podeReal}
+                onClick={() => onBaseCusto(b)}
+                title={
+                  b === "real" && !podeReal
+                    ? "Registre uma produção para usar o custo real"
+                    : undefined
+                }
+                className={cn(
+                  "focus-ring h-7 rounded-md px-3 text-meta font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                  baseCusto === b
+                    ? "bg-white text-brand-blue shadow-[0_1px_2px_rgba(16,28,69,0.12)]"
+                    : "text-brand-muted hover:text-brand-ink",
+                )}
+              >
+                {b === "previsto" ? "Previsto" : "Real médio"}
+              </button>
+            ))}
+          </div>
         </div>
       }
     >
-      <div className="grid gap-0 lg:grid-cols-[1fr_1fr] lg:divide-x lg:divide-border">
+      <div className="grid gap-0 lg:grid-cols-2 lg:divide-x lg:divide-[#eef0f7]">
         {/* Percentuais */}
         <div className="px-5 py-4">
-          <div className="label-tech mb-3">Percentuais sobre o preço de venda</div>
-          <div className="space-y-2">
+          <div className="mb-3 text-meta font-semibold text-brand-ink">
+            Percentuais sobre o preço de venda
+          </div>
+          <div className="space-y-2.5">
             {CHAVES_PCT.map((k) => {
               const proprio = pcts[k] !== null;
               const valorR = preco !== null ? (preco * pctsEfetivos[k]) / 100 : null;
               return (
-                <div key={k} className="grid grid-cols-[1fr_92px_76px] items-center gap-2">
+                <div key={k} className="grid grid-cols-[1fr_92px_68px] items-center gap-2">
                   <div className="min-w-0">
-                    <div className={cn("truncate text-sm", k === "margemPct" && "font-semibold")}>
-                      {ROTULO_PCT[k]}
+                    <div className="flex items-start gap-1.5">
+                      <span
+                        className={cn("mt-1.5 size-2 shrink-0 rounded-full", CORES_PARTES[k])}
+                      />
+                      <span
+                        className={cn(
+                          "text-ui leading-snug",
+                          k === "margemPct"
+                            ? "font-semibold text-brand-navy"
+                            : "font-medium text-brand-ink",
+                        )}
+                      >
+                        {ROTULO_PCT[k]}
+                      </span>
                     </div>
-                    <div className="font-mono text-[10.5px] text-muted-foreground">
+                    <div className="pl-3.5 text-micro text-brand-subtle">
                       {proprio ? (
-                        <button className="hover:text-primary" onClick={() => onPct(k, null)}>
-                          ↺ padrão da loja {pct(padrao[k])}
+                        <button
+                          className="focus-ring inline-flex items-center gap-1 rounded-sm font-medium text-brand-blue hover:underline"
+                          onClick={() => onPct(k, null)}
+                        >
+                          <RotateCcw className="size-3" /> padrão da loja {pct(padrao[k])}
                         </button>
                       ) : (
                         "padrão da loja"
@@ -974,20 +1102,21 @@ function Precificacao({
                     sufixo="%"
                     casas={3}
                     ariaLabel={ROTULO_PCT[k]}
+                    compacto
                   />
-                  <div className="text-right font-mono text-[11px] tabular-nums text-muted-foreground">
+                  <div className="text-right text-meta text-brand-muted tabular-nums">
                     {moedaUnitaria(valorR)}
                   </div>
                 </div>
               );
             })}
           </div>
-          <div className="mt-3 flex justify-between border-t border-border pt-2 font-mono text-xs">
-            <span className="text-muted-foreground">Soma dos percentuais</span>
+          <div className="mt-3 flex items-center justify-between border-t border-[#eef0f7] pt-2.5 text-ui">
+            <span className="text-brand-muted">Soma dos percentuais</span>
             <span
               className={cn(
-                "font-bold tabular-nums",
-                sugerido && !sugerido.viavel && "text-destructive",
+                "font-semibold tabular-nums",
+                sugerido && !sugerido.viavel ? "text-destructive" : "text-brand-navy",
               )}
             >
               {pct(sugerido?.somaPct ?? null, 2)}
@@ -996,22 +1125,31 @@ function Precificacao({
         </div>
 
         {/* Resultado */}
-        <div className="px-5 py-4">
-          <div className="label-tech mb-1">Preço sugerido por {unidade}</div>
-          <div className="font-mono text-4xl font-bold tabular-nums text-primary">
-            {preco !== null ? moedaUnitaria(preco) : "—"}
-          </div>
-          <div className="mt-1 font-mono text-[11px] text-muted-foreground">
-            {sugerido?.viavel && custoBase !== null
-              ? `${moedaUnitaria(custoBase)} ÷ (1 − ${pct(sugerido.somaPct, 2)}) · markup ${numero(sugerido.markup, 2, 3)}`
-              : sugerido && !sugerido.viavel
-                ? "Os percentuais somam 100% ou mais: nenhum preço cobre os custos."
-                : "Monte a composição para calcular."}
+        <div className="border-t border-[#eef0f7] px-5 py-4 lg:border-t-0">
+          <div className="rounded-xl border border-[#dfe6ff] bg-[#f5f8ff] px-4 py-3.5">
+            <div className="text-meta font-medium text-brand-muted">
+              Preço sugerido por {unidade}
+            </div>
+            <div
+              className={cn(
+                "mt-0.5 font-display text-[2rem] leading-tight font-semibold tracking-[-0.02em] tabular-nums",
+                preco !== null ? "text-gradient-brand" : "text-brand-muted",
+              )}
+            >
+              {preco !== null ? moedaUnitaria(preco) : "—"}
+            </div>
+            <div className="mt-1 text-meta text-brand-subtle">
+              {sugerido?.viavel && custoBase !== null
+                ? `${moedaUnitaria(custoBase)} ÷ (1 − ${pct(sugerido.somaPct, 2)}) · markup ${numero(sugerido.markup, 2, 3)}`
+                : sugerido && !sugerido.viavel
+                  ? "Os percentuais somam 100% ou mais: nenhum preço cobre os custos."
+                  : "Monte a composição para calcular."}
+            </div>
           </div>
 
           {partes.length > 0 && preco !== null && (
             <div className="mt-4">
-              <div className="flex h-3 w-full overflow-hidden">
+              <div className="flex h-2.5 w-full gap-px overflow-hidden rounded-full bg-[#eef0f7]">
                 {partes.map((p) => (
                   <div
                     key={p.chave}
@@ -1021,13 +1159,16 @@ function Precificacao({
                   />
                 ))}
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-0.5 font-mono text-[10.5px]">
+              <div className="mt-2.5 grid grid-cols-2 gap-x-5 gap-y-1 text-meta">
                 {partes.map((p) => (
                   <div key={p.chave} className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-muted-foreground">
-                      <span className={cn("h-2 w-2", CORES_PARTES[p.chave])} /> {p.rotulo}
+                    <span className="flex min-w-0 items-center gap-1.5 text-brand-muted">
+                      <span className={cn("size-2 shrink-0 rounded-full", CORES_PARTES[p.chave])} />
+                      <span className="truncate">{p.rotulo}</span>
                     </span>
-                    <span className="tabular-nums">{pct((p.valor / preco) * 100)}</span>
+                    <span className="font-medium text-brand-ink tabular-nums">
+                      {pct((p.valor / preco) * 100)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -1035,8 +1176,8 @@ function Precificacao({
           )}
 
           {/* Simulação */}
-          <div className="mt-5 border-t border-dashed border-border pt-4">
-            <div className="flex items-end gap-3">
+          <div className="mt-5 border-t border-[#eef0f7] pt-4">
+            <div className="flex flex-wrap items-end gap-3">
               <Campo rotulo="Simular preço de venda" className="w-40">
                 <NumeroInput
                   valor={precoSimulado}
@@ -1045,27 +1186,27 @@ function Precificacao({
                   ariaLabel="Preço simulado"
                 />
               </Campo>
-              <div className="flex gap-2 pb-1 font-mono text-[10.5px]">
+              <div className="flex flex-wrap gap-1.5">
                 {precoErp !== null && (
                   <button
-                    className="text-muted-foreground hover:text-primary"
+                    className={classeBotao("contorno", "h-control-sm px-2.5 text-meta")}
                     onClick={() => onPrecoSimulado(precoErp)}
                   >
-                    usar preço ERP
+                    Usar preço do ERP
                   </button>
                 )}
                 {preco !== null && (
                   <button
-                    className="text-muted-foreground hover:text-primary"
+                    className={classeBotao("contorno", "h-control-sm px-2.5 text-meta")}
                     onClick={() => onPrecoSimulado(Math.round(preco * 100) / 100)}
                   >
-                    usar sugerido
+                    Usar sugerido
                   </button>
                 )}
               </div>
             </div>
             {simulacao && (
-              <div className="mt-3 grid grid-cols-3 border border-border">
+              <div className="mt-3 grid grid-cols-3 divide-x divide-[#eef0f7] overflow-hidden rounded-xl border border-[#e6e9f4] [&>div]:px-3.5">
                 <Indicador
                   rotulo="Margem de contribuição"
                   valor={pct(simulacao.margemContribuicaoPct)}
@@ -1087,7 +1228,7 @@ function Precificacao({
               </div>
             )}
             {noPrecoErp && precoErp !== null && precoSimulado !== precoErp && (
-              <div className="mt-2 font-mono text-[10.5px] text-muted-foreground">
+              <div className="mt-2 text-meta text-brand-subtle">
                 No preço atual do ERP ({moedaUnitaria(precoErp)}) o lucro é{" "}
                 {pct(noPrecoErp.lucroPct)}.
               </div>
@@ -1104,19 +1245,26 @@ function Precificacao({
 function HistoricoFicha({ producoes }: { producoes: FichaDetalhe["producoes"] }) {
   return (
     <Secao
-      rotulo="04 · Produções desta ficha · previsto × realizado"
-      direita={<span className="label-tech">{producoes.length} registros</span>}
+      rotulo="Produções desta ficha"
+      descricao="Previsto × realizado"
+      icone={Factory}
+      direita={
+        <Selo tom="marca" className="text-meta">
+          {producoes.length} {producoes.length === 1 ? "registro" : "registros"}
+        </Selo>
+      }
     >
       {producoes.length === 0 ? (
-        <div className="p-5 font-mono text-xs text-muted-foreground">
-          Nenhuma produção registrada. Use REGISTRAR PRODUÇÃO para lançar o consumo real e quanto
-          rendeu.
+        <div className="px-5 py-5 text-ui text-brand-muted">
+          Nenhuma produção registrada. Use{" "}
+          <span className="font-semibold text-brand-ink">Registrar produção</span> para lançar o
+          consumo real e quanto rendeu.
         </div>
       ) : (
         <div className="max-h-[420px] overflow-auto">
-          <table className="w-full font-mono text-xs">
-            <thead className="sticky top-0 bg-card">
-              <tr className="border-b border-border text-left">
+          <table className={tabela.tabela}>
+            <thead className="sticky top-0 z-10">
+              <tr className={tabela.cabeca}>
                 {[
                   "Data",
                   "Lotes",
@@ -1127,10 +1275,7 @@ function HistoricoFicha({ producoes }: { producoes: FichaDetalhe["producoes"] })
                   "Custo / un",
                   "Δ custo / un",
                 ].map((h, n) => (
-                  <th
-                    key={h}
-                    className={cn("label-tech px-4 py-2.5 font-normal", n > 0 && "text-right")}
-                  >
+                  <th key={h} className={cn(tabela.th, n === 0 ? "pl-5" : "text-right")}>
                     {h}
                   </th>
                 ))}
@@ -1140,41 +1285,42 @@ function HistoricoFicha({ producoes }: { producoes: FichaDetalhe["producoes"] })
               {producoes.map((p) => {
                 const res = resultadoDe(p);
                 return (
-                  <tr
-                    key={p.id}
-                    className="border-b border-border/60 last:border-0 hover:bg-sunken"
-                  >
-                    <td className="px-4 py-2">
+                  <tr key={p.id} className={cn(tabela.linha, "hover:bg-[#f8f9fd]")}>
+                    <td className={cn(tabela.td, "pl-5")}>
                       <Link
                         to="/producoes/$id"
                         params={{ id: p.id }}
-                        className="text-primary hover:underline"
+                        className="focus-ring rounded-sm font-medium text-brand-blue hover:underline"
                       >
                         {fmtData(p.data)}
                       </Link>
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">{numero(p.lotes)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">
+                    <td className={cn(tabela.td, "text-right tabular-nums")}>{numero(p.lotes)}</td>
+                    <td className={cn(tabela.td, "text-right tabular-nums")}>
                       {numero(p.quantidadePrevista)} {p.unidade}
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">
+                    <td className={cn(tabela.td, "text-right tabular-nums")}>
                       {numero(p.quantidadeProduzida)} {p.unidade}
                     </td>
                     <td
                       className={cn(
-                        "px-4 py-2 text-right tabular-nums",
+                        tabela.td,
+                        "text-right font-medium tabular-nums",
                         corTom[tomVariacao(res.variacaoRendimentoPct, true)],
                       )}
                     >
                       {pct(res.variacaoRendimentoPct, 1, true)}
                     </td>
-                    <td className="px-4 py-2 text-right tabular-nums">{moeda(p.custoReal)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums">
+                    <td className={cn(tabela.td, "text-right tabular-nums")}>
+                      {moeda(p.custoReal)}
+                    </td>
+                    <td className={cn(tabela.td, "text-right font-medium tabular-nums")}>
                       {moedaUnitaria(res.custoUnitarioReal)}
                     </td>
                     <td
                       className={cn(
-                        "px-4 py-2 text-right tabular-nums",
+                        tabela.td,
+                        "text-right font-medium tabular-nums",
                         corTom[tomVariacao(res.variacaoCustoUnitarioPct, false)],
                       )}
                     >

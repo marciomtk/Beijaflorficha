@@ -1,21 +1,29 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
-import { Factory, Plus, Search } from "lucide-react";
+import { BadgePercent, ClipboardList, Factory, Plus, Receipt, TrendingDown } from "lucide-react";
 import {
+  Busca,
   Carregando,
   Indicador,
+  Indicadores,
   Mensagem,
   Secao,
+  Selo,
   Titulo,
   Vazio,
   classeBotao,
   corTom,
+  tabela,
   tomVariacao,
 } from "@/components/base";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import ilustracaoSemFichas from "@/assets/ilustracoes/fichas-vazio.svg";
 import { mensagemDeErro } from "@/lib/api";
 import { useFichas, useParametros, useSessaoFicha } from "@/lib/dados";
 import { resultadoDe, resumoFicha } from "@/lib/ficha";
 import { moeda, moedaUnitaria, numero, pct } from "@/lib/formato";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/")({
   head: () => ({ meta: [{ title: "Fichas técnicas — Ficha Técnica" }] }),
@@ -23,6 +31,18 @@ export const Route = createFileRoute("/_app/")({
 });
 
 const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+const COLUNAS = [
+  ["Código", ""],
+  ["Produto", ""],
+  ["Rendimento", "text-right"],
+  ["Custo receita", "text-right"],
+  ["Custo / un", "text-right"],
+  ["Preço sugerido", "text-right"],
+  ["Preço ERP", "text-right"],
+  ["Lucro no preço ERP", "text-right"],
+  ["Última produção", "text-right"],
+] as const;
 
 function Fichas() {
   const navigate = useNavigate();
@@ -55,25 +75,25 @@ function Fichas() {
       l.resumo.noPrecoErp.lucroPct < l.resumo.pcts.margemPct - 0.05,
   ).length;
   const semCusto = sessao.data && sessao.data.produtosComCusto === 0;
+  const abrir = (id: string) => void navigate({ to: "/fichas/$id", params: { id } });
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Titulo
-        rotulo="01 · Cadastro"
-        titulo="FICHAS TÉCNICAS"
+        titulo="Fichas técnicas"
         descricao="Composição de cada produto, custo por unidade e preço sugerido."
         acoes={
           <>
-            <Link to="/producoes/nova" className={classeBotao("acento")}>
-              <Factory size={13} /> REGISTRAR PRODUÇÃO
+            <Link to="/producoes/nova" className={classeBotao("contorno")}>
+              <Factory /> Registrar produção
             </Link>
             <button
-              onClick={() => navigate({ to: "/fichas/$id", params: { id: "nova" } })}
-              className={classeBotao("contorno")}
+              onClick={() => abrir("nova")}
+              className={classeBotao("primario")}
               disabled={!!semCusto}
               title={semCusto ? "Importe os custos do ERP primeiro" : undefined}
             >
-              <Plus size={13} /> NOVA FICHA
+              <Plus /> Nova ficha
             </button>
           </>
         }
@@ -83,62 +103,73 @@ function Fichas() {
         <Mensagem tipo="aviso">
           Nenhum custo importado ainda. Os insumos e o produto final vêm do relatório de custos do
           ERP —{" "}
-          <Link to="/custos" className="underline">
+          <Link to="/custos" className="font-semibold underline underline-offset-2">
             importe o relatório
           </Link>{" "}
           para cadastrar a primeira ficha.
         </Mensagem>
       )}
 
-      <div className="grid grid-cols-2 border border-border bg-card md:grid-cols-4 md:divide-x md:divide-border">
-        <Indicador rotulo="Fichas ativas" valor={numero(ativas.length)} tom="marca" />
+      <Indicadores>
+        <Indicador
+          rotulo="Fichas ativas"
+          valor={numero(ativas.length)}
+          tom="marca"
+          icone={ClipboardList}
+        />
         <Indicador
           rotulo="Abaixo da margem desejada"
           valor={numero(abaixoDaMeta)}
-          tom={abaixoDaMeta ? "ruim" : "apagado"}
+          tom={abaixoDaMeta ? "ruim" : "normal"}
           detalhe="no preço de venda atual do ERP"
+          icone={TrendingDown}
         />
         <Indicador
           rotulo="Produtos com custo"
           valor={numero(sessao.data?.produtosComCusto ?? 0)}
-          detalhe={sessao.data?.ultimaImportacao?.arquivoNome ?? "nenhuma importação"}
+          detalhe={
+            <span className="block max-w-56 truncate">
+              {sessao.data?.ultimaImportacao?.arquivoNome ?? "nenhuma importação"}
+            </span>
+          }
+          icone={Receipt}
         />
         <Indicador
           rotulo="Margem desejada padrão"
           valor={parametros.data ? pct(parametros.data.margemPct) : "—"}
           detalhe={
-            <Link to="/parametros" className="hover:text-primary">
-              ajustar parâmetros →
+            <Link to="/parametros" className="font-medium text-brand-blue hover:underline">
+              Ajustar parâmetros →
             </Link>
           }
+          icone={BadgePercent}
         />
-      </div>
+      </Indicadores>
 
       <Secao
-        rotulo={`${linhas.length} ${linhas.length === 1 ? "ficha" : "fichas"}`}
+        rotulo="Fichas cadastradas"
+        descricao={`${numero(linhas.length)} ${linhas.length === 1 ? "ficha" : "fichas"}${inativas ? " (com as desativadas)" : ""}`}
         direita={
-          <div className="flex items-center gap-4">
-            <label className="flex cursor-pointer items-center gap-2 font-mono text-[11px] text-muted-foreground">
-              <input
-                type="checkbox"
-                className="accent-primary"
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id="mostrar-inativas"
                 checked={inativas}
-                onChange={(e) => setInativas(e.target.checked)}
+                onCheckedChange={(v) => setInativas(v === true)}
               />
-              Mostrar desativadas
-            </label>
-            <div className="relative w-72">
-              <Search
-                size={13}
-                className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-              />
-              <input
-                className="field-tech w-full pl-8"
-                placeholder="Filtrar por produto ou código"
-                value={busca}
-                onChange={(e) => setBusca(e.target.value)}
-              />
+              <Label
+                htmlFor="mostrar-inativas"
+                className="cursor-pointer text-ui font-normal text-brand-ink"
+              >
+                Mostrar desativadas
+              </Label>
             </div>
+            <Busca
+              valor={busca}
+              aoMudar={setBusca}
+              placeholder="Filtrar por produto ou código"
+              className="w-72"
+            />
           </div>
         }
       >
@@ -150,30 +181,32 @@ function Fichas() {
         )}
         {fichas.data && parametros.data && linhas.length === 0 && (
           <div className="p-5">
-            <Vazio>
-              {fichas.data.length === 0
-                ? "Nenhuma ficha cadastrada · clique em NOVA FICHA para começar"
-                : "Nenhuma ficha com esse filtro"}
-            </Vazio>
+            {fichas.data.length === 0 ? (
+              <Vazio
+                ilustracao={ilustracaoSemFichas}
+                titulo="Nenhuma ficha cadastrada"
+                acoes={
+                  !semCusto && (
+                    <button onClick={() => abrir("nova")} className={classeBotao("primario")}>
+                      <Plus /> Nova ficha
+                    </button>
+                  )
+                }
+              >
+                Cadastre a composição de um produto para ver o custo por unidade e o preço sugerido.
+              </Vazio>
+            ) : (
+              <Vazio>Nenhuma ficha com esse filtro</Vazio>
+            )}
           </div>
         )}
         {linhas.length > 0 && (
           <div className="overflow-x-auto">
-            <table className="w-full font-mono text-xs">
+            <table className={tabela.tabela}>
               <thead>
-                <tr className="border-b border-border text-left">
-                  {[
-                    ["Código", ""],
-                    ["Produto", ""],
-                    ["Rendimento", "text-right"],
-                    ["Custo receita", "text-right"],
-                    ["Custo / un", "text-right"],
-                    ["Preço sugerido", "text-right"],
-                    ["Preço ERP", "text-right"],
-                    ["Lucro no preço ERP", "text-right"],
-                    ["Última produção", "text-right"],
-                  ].map(([h, c]) => (
-                    <th key={h} className={`label-tech px-4 py-2.5 font-normal ${c}`}>
+                <tr className={tabela.cabeca}>
+                  {COLUNAS.map(([h, c]) => (
+                    <th key={h} className={cn(tabela.th, c)}>
                       {h}
                     </th>
                   ))}
@@ -186,42 +219,60 @@ function Fichas() {
                   return (
                     <tr
                       key={f.id}
-                      onClick={() => navigate({ to: "/fichas/$id", params: { id: f.id } })}
-                      className={`cursor-pointer border-b border-border/60 last:border-0 hover:bg-sunken ${f.ativo ? "" : "opacity-50"}`}
+                      tabIndex={0}
+                      onClick={() => abrir(f.id)}
+                      onKeyDown={(e) => e.key === "Enter" && abrir(f.id)}
+                      className={cn(tabela.linhaClicavel, !f.ativo && "opacity-60")}
                     >
-                      <td className="px-4 py-2.5 text-primary/80">{f.produtoCodigo}</td>
-                      <td className="px-4 py-2.5">
-                        {f.nome}
-                        {!f.ativo && (
-                          <span className="ml-2 text-muted-foreground">(desativada)</span>
-                        )}
-                        <span className="ml-2 text-muted-foreground">· {f.itens.length} itens</span>
+                      <td className={cn(tabela.td, "text-brand-muted tabular-nums")}>
+                        {f.produtoCodigo}
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">
+                      <td className={tabela.td}>
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium">{f.nome}</span>
+                          {!f.ativo && <Selo>Desativada</Selo>}
+                        </div>
+                        <div className="text-meta text-brand-subtle">
+                          {f.itens.length} {f.itens.length === 1 ? "item" : "itens"}
+                        </div>
+                      </td>
+                      <td className={cn(tabela.td, "text-right whitespace-nowrap tabular-nums")}>
                         {numero(f.rendimento)} {f.unidadeRendimento}
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">{moeda(r.custoTotal)}</td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">
+                      <td className={cn(tabela.td, "text-right tabular-nums")}>
+                        {moeda(r.custoTotal)}
+                      </td>
+                      <td className={cn(tabela.td, "text-right tabular-nums")}>
                         {moedaUnitaria(r.custoUnitario)}
                       </td>
-                      <td className="px-4 py-2.5 text-right font-bold tabular-nums text-primary">
+                      <td
+                        className={cn(
+                          tabela.td,
+                          "text-right font-semibold tabular-nums",
+                          r.sugerido?.viavel ? "text-brand-blue" : "text-destructive",
+                        )}
+                      >
                         {r.sugerido?.viavel ? moedaUnitaria(r.sugerido.preco) : "inviável"}
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">
+                      <td className={cn(tabela.td, "text-right tabular-nums")}>
                         {moedaUnitaria(f.produto?.venda ?? null)}
                       </td>
-                      <td
-                        className={`px-4 py-2.5 text-right font-bold tabular-nums ${lucro === null ? "text-muted-foreground" : abaixo ? "text-destructive" : "text-accent"}`}
-                      >
-                        {pct(lucro)}
+                      <td className={cn(tabela.td, "text-right")}>
+                        {lucro === null ? (
+                          <span className="text-brand-muted">—</span>
+                        ) : (
+                          <Selo tom={abaixo ? "ruim" : "bom"} className="text-meta tabular-nums">
+                            {pct(lucro)}
+                          </Selo>
+                        )}
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums">
+                      <td className={cn(tabela.td, "text-right whitespace-nowrap tabular-nums")}>
                         {ultima && f.ultimaProducao ? (
                           <span className={corTom[tomVariacao(ultima.variacaoRendimentoPct, true)]}>
                             rend. {pct(ultima.variacaoRendimentoPct, 1, true)}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground">—</span>
+                          <span className="text-brand-muted">—</span>
                         )}
                       </td>
                     </tr>
@@ -231,7 +282,7 @@ function Fichas() {
             </table>
           </div>
         )}
-        <div className="border-t border-border px-4 py-2 font-mono text-[11px] text-muted-foreground">
+        <div className={tabela.rodape}>
           Custos da última importação · preço sugerido com os percentuais de cada ficha (ou o padrão
           da loja) · lucro calculado sobre o preço de venda atual do ERP
         </div>

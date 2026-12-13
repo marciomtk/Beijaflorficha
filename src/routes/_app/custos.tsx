@@ -1,17 +1,34 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { Download, FileSpreadsheet, Search, Upload, X } from "lucide-react";
 import {
+  ChevronLeft,
+  ChevronRight,
+  CloudDownload,
+  FileSpreadsheet,
+  History,
+  LoaderCircle,
+  Package,
+  RefreshCw,
+  Upload,
+  X,
+} from "lucide-react";
+import {
+  Busca,
   Carregando,
   Indicador,
   Mensagem,
   Secao,
+  Selo,
   Titulo,
   Vazio,
   classeBotao,
+  tabela,
 } from "@/components/base";
+import { LoadingButton } from "@/components/comum/LoadingButton";
+import { notify } from "@/components/comum/notify";
 import { mensagemDeErro } from "@/lib/api";
 import {
+  NOME_RELATORIO_ERP,
   baixarRelatorioErp,
   useCustos,
   useImportacoes,
@@ -29,22 +46,68 @@ export const Route = createFileRoute("/_app/custos")({
 
 function Custos() {
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Titulo
-        rotulo="03 · Catálogo"
-        titulo="CUSTOS DO ERP"
-        descricao="A API do Beija-Flor não informa o preço de custo: ele vem do relatório exportado do ERP."
+        titulo="Custos do ERP"
+        descricao="A API do Beija-Flor não informa o preço de custo: ele vem do relatório de produtos do ERP."
       />
       <Importar />
-      <div className="grid items-start gap-6 xl:grid-cols-[1fr_380px]">
-        <Catalogo />
-        <Historico />
-      </div>
+      <Catalogo />
+      <Historico />
     </div>
   );
 }
 
 // ── Importação ───────────────────────────────────────────────────────
+
+function PassosManuais() {
+  return (
+    <ol className="ml-4 list-decimal space-y-1 text-ui text-brand-muted marker:text-brand-subtle">
+      <li>
+        No ERP, abra{" "}
+        <span className="font-medium text-brand-ink">
+          Relatórios › Listas › Produtos - Dados Fiscais
+        </span>{" "}
+        e deixe os filtros em branco.
+      </li>
+      <li>
+        Na seta do botão <span className="font-medium text-brand-ink">Gráfico</span>, escolha{" "}
+        <span className="font-medium text-brand-ink">Exportar para Excel</span>.
+      </li>
+      <li>Arraste o arquivo .xls ao lado. Nada é gravado antes de você confirmar.</li>
+    </ol>
+  );
+}
+
+/** Cabeçalho das tabelas de produtos (prévia e catálogo): a descrição fica com a sobra. */
+function CabecalhoProdutos({ markup }: { markup?: boolean }) {
+  const ultima = markup ? "" : "pr-5";
+  return (
+    <tr className={tabela.cabeca}>
+      <th className={cn(tabela.th, "w-20 pl-5")}>Código</th>
+      <th className={tabela.th}>Produto</th>
+      <th className={cn(tabela.th, "w-20")}>Un</th>
+      <th className={cn(tabela.th, "w-28 text-right")}>Custo</th>
+      <th className={cn(tabela.th, "w-28 text-right", ultima)}>Venda</th>
+      {markup && <th className={cn(tabela.th, "w-24 pr-5 text-right")}>Markup</th>}
+    </tr>
+  );
+}
+
+/** Descrição do produto com grupo / subgrupo embaixo. */
+function CelulaProduto({
+  p,
+}: {
+  p: { descricao: string; grupo: string | null; subgrupo: string | null };
+}) {
+  const grupo = [p.grupo, p.subgrupo].filter(Boolean).join(" / ");
+  return (
+    <td className={tabela.td}>
+      <div className="leading-snug font-medium">{p.descricao}</div>
+      {grupo && <div className="text-meta text-brand-subtle">{grupo}</div>}
+    </td>
+  );
+}
 
 function Importar() {
   const importar = useImportarCustos();
@@ -55,12 +118,16 @@ function Importar() {
   const [lendo, setLendo] = useState(false);
   const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState("");
-  const [ok, setOk] = useState("");
   const [arrastando, setArrastando] = useState(false);
+
+  const limpar = () => {
+    setLeitura(null);
+    setArquivo(null);
+    if (entrada.current) entrada.current.value = "";
+  };
 
   const escolher = async (f: File | undefined) => {
     setErro("");
-    setOk("");
     setLeitura(null);
     setArquivo(null);
     if (!f) return;
@@ -83,7 +150,6 @@ function Importar() {
 
   const buscarDoErp = async () => {
     setErro("");
-    setOk("");
     setLeitura(null);
     setArquivo(null);
     setBuscando(true);
@@ -109,57 +175,63 @@ function Importar() {
         totalInformado: leitura.totalInformado,
         produtos: leitura.produtos,
       });
-      setOk(
-        `${numero(r.totalProdutos)} produtos importados (${numero(r.novos)} novos, ${numero(r.atualizados)} atualizados).`,
+      notify.success(
+        `${numero(r.totalProdutos)} produtos importados`,
+        `${numero(r.novos)} novos e ${numero(r.atualizados)} atualizados. As fichas já usam o custo novo.`,
       );
-      setLeitura(null);
-      setArquivo(null);
-      if (entrada.current) entrada.current.value = "";
+      limpar();
     } catch (e) {
       setErro(mensagemDeErro(e));
     }
   };
 
+  const confere = leitura?.totalInformado === leitura?.produtos.length;
+
   return (
-    <Secao rotulo="Importar relatório de custos" destaque>
-      <div className="grid gap-6 px-5 py-5 lg:grid-cols-[1fr_1.2fr]">
-        <div className="space-y-2 text-sm">
+    <Secao
+      rotulo="Atualizar custos"
+      descricao="Relatório Produtos - Dados Fiscais do Beija-Flor ERP"
+      icone={RefreshCw}
+      destaque
+    >
+      <div className="grid gap-5 px-5 py-5 lg:grid-cols-[1fr_1.15fr]">
+        <div className="space-y-4">
           {erpDisponivel && (
-            <div className="mb-4 space-y-2 border-b border-border pb-4">
-              <p className="font-semibold">Buscar direto do Beija-Flor ERP</p>
-              <p className="text-muted-foreground">
-                O BFStore entra no site do ERP com o login da integração da loja e baixa o relatório{" "}
-                <span className="text-foreground">Produtos - Dados Fiscais</span>. Você confere a
-                prévia antes de importar.
-              </p>
-              <button
-                type="button"
+            <div className="rounded-xl border border-[#dfe6ff] bg-[linear-gradient(135deg,#f5f8ff_0%,#eef2ff_100%)] p-4">
+              <div className="flex items-start gap-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-gradient-badge text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_20px_-10px_rgba(70,50,230,0.9)]">
+                  <CloudDownload className="size-5" strokeWidth={1.9} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-ui-lg font-semibold text-brand-navy">
+                    Buscar direto do Beija-Flor ERP
+                  </p>
+                  <p className="mt-0.5 text-ui text-brand-muted">
+                    O BFStore entra no site do ERP com o login da integração da loja e baixa o
+                    relatório. Você confere a prévia antes de importar.
+                  </p>
+                </div>
+              </div>
+              <LoadingButton
+                variant="brand"
+                className="mt-3.5 w-full sm:w-auto"
                 onClick={buscarDoErp}
-                disabled={buscando || lendo || importar.isPending}
-                className={classeBotao("primario", "px-5")}
+                disabled={lendo || importar.isPending}
+                loading={buscando}
+                loadingText="Buscando no ERP…"
+                icon={<CloudDownload />}
               >
-                <Download size={13} /> {buscando ? "BUSCANDO NO ERP…" : "BUSCAR DO ERP"}
-              </button>
+                Buscar do ERP
+              </LoadingButton>
             </div>
           )}
-          <p className="font-semibold">
-            {erpDisponivel ? "Ou exporte à mão" : "Como exportar do Beija-Flor ERP"}
-          </p>
-          <ol className="ml-4 list-decimal space-y-1 text-muted-foreground">
-            <li>
-              No ERP, abra{" "}
-              <span className="text-foreground">
-                Relatórios › Listas › Produtos - Dados Fiscais
-              </span>{" "}
-              e deixe os filtros em branco.
-            </li>
-            <li>
-              Na seta do botão <span className="text-foreground">Gráfico</span>, escolha{" "}
-              <span className="text-foreground">Exportar para Excel</span>.
-            </li>
-            <li>Arraste o arquivo .xls aqui. Nada é gravado antes de você confirmar.</li>
-          </ol>
-          <p className="font-mono text-[11px] text-muted-foreground">
+          <div>
+            <p className="mb-1.5 text-ui font-semibold text-brand-ink">
+              {erpDisponivel ? "Ou exporte à mão" : "Como exportar do Beija-Flor ERP"}
+            </p>
+            <PassosManuais />
+          </div>
+          <p className="text-meta leading-relaxed text-brand-subtle">
             Cada importação atualiza custo, preço e descrição pelo código do produto. As fichas
             passam a usar o custo novo; produções já registradas mantêm o custo do dia em que foram
             feitas.
@@ -181,18 +253,29 @@ function Importar() {
               void escolher(e.dataTransfer.files[0]);
             }}
             className={cn(
-              "flex w-full flex-col items-center justify-center gap-2 border-2 border-dashed px-6 py-7 font-mono text-xs transition",
+              "focus-ring flex h-full min-h-44 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-6 py-8 text-center transition-colors",
               arrastando
-                ? "border-primary bg-primary/5 text-primary"
-                : "border-border text-muted-foreground hover:border-primary/60 hover:text-foreground",
+                ? "border-brand-blue bg-[#eef2ff]"
+                : "border-[#c9d3ee] bg-[#fafbfe] hover:border-brand-blue/60 hover:bg-[#f5f7ff]",
             )}
           >
-            <FileSpreadsheet size={22} />
-            {lendo
-              ? "Lendo o arquivo…"
-              : arquivo
-                ? arquivo.name
-                : "Arraste o .xls aqui ou clique para escolher"}
+            <span className="grid size-12 place-items-center rounded-xl bg-[#e9f6ee] text-[#16a34a]">
+              {lendo ? (
+                <LoaderCircle className="size-6 animate-spin" />
+              ) : (
+                <FileSpreadsheet className="size-6" strokeWidth={1.8} />
+              )}
+            </span>
+            <span className="text-ui-lg font-semibold text-brand-ink">
+              {lendo
+                ? "Lendo o arquivo…"
+                : arquivo
+                  ? arquivo.name
+                  : "Arraste o .xls aqui ou clique para escolher"}
+            </span>
+            <span className="text-meta text-brand-subtle">
+              Excel (.xls ou .xlsx) exportado do relatório Produtos - Dados Fiscais
+            </span>
           </button>
           <input
             ref={entrada}
@@ -204,16 +287,15 @@ function Importar() {
         </div>
       </div>
 
-      {(erro || ok) && (
+      {erro && (
         <div className="px-5 pb-4">
-          {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
-          {ok && <Mensagem tipo="ok">{ok}</Mensagem>}
+          <Mensagem tipo="erro">{erro}</Mensagem>
         </div>
       )}
 
       {leitura && arquivo && (
-        <div className="border-t border-border">
-          <div className="grid grid-cols-2 divide-x divide-border md:grid-cols-5">
+        <div className="border-t border-[#dfe6ff] animate-in fade-in-0 slide-in-from-top-1 duration-300">
+          <div className="grid grid-cols-2 md:grid-cols-5 md:divide-x md:divide-[#eef0f7]">
             <Indicador
               rotulo="Produtos lidos"
               valor={numero(leitura.produtos.length)}
@@ -222,17 +304,11 @@ function Importar() {
             <Indicador
               rotulo="Total do relatório"
               valor={leitura.totalInformado === null ? "—" : numero(leitura.totalInformado)}
-              tom={
-                leitura.totalInformado === null
-                  ? "apagado"
-                  : leitura.totalInformado === leitura.produtos.length
-                    ? "bom"
-                    : "ruim"
-              }
+              tom={leitura.totalInformado === null ? "apagado" : confere ? "bom" : "ruim"}
               detalhe={
                 leitura.totalInformado === null
                   ? "sem total geral no arquivo"
-                  : leitura.totalInformado === leitura.produtos.length
+                  : confere
                     ? "✓ confere com o lido"
                     : "✕ não confere"
               }
@@ -241,14 +317,14 @@ function Importar() {
             <Indicador
               rotulo="Com custo zero"
               valor={numero(leitura.custoZero)}
-              tom={leitura.custoZero ? "ruim" : "apagado"}
+              tom={leitura.custoZero ? "ruim" : "normal"}
               detalhe="digite o custo na ficha, se usar"
             />
             <Indicador rotulo="Emissão" valor={leitura.emitidoEm ?? "—"} tom="apagado" />
           </div>
 
           {leitura.erros.length > 0 && (
-            <div className="border-t border-border px-5 py-3">
+            <div className="border-t border-[#eef0f7] px-5 py-3">
               <Mensagem tipo="erro">
                 <ul className="ml-4 list-disc">
                   {leitura.erros.map((m) => (
@@ -260,38 +336,31 @@ function Importar() {
           )}
 
           {leitura.produtos.length > 0 && (
-            <div className="max-h-64 overflow-auto border-t border-border">
-              <table className="w-full font-mono text-xs">
-                <thead className="sticky top-0 bg-card">
-                  <tr className="border-b border-border text-left">
-                    {["Código", "Descrição", "Un", "Grupo", "Custo", "Venda"].map((h, i) => (
-                      <th
-                        key={h}
-                        className={cn("label-tech px-4 py-2 font-normal", i > 3 && "text-right")}
-                      >
-                        {h}
-                      </th>
-                    ))}
-                  </tr>
+            <div className="max-h-72 overflow-auto border-t border-[#eef0f7]">
+              <table className={cn(tabela.tabela, "min-w-[600px]")}>
+                <thead className="sticky top-0 z-10">
+                  <CabecalhoProdutos />
                 </thead>
                 <tbody>
                   {leitura.produtos.slice(0, 100).map((p) => (
-                    <tr key={p.codigo} className="border-b border-border/60 last:border-0">
-                      <td className="px-4 py-1.5 text-primary/80">{p.codigo}</td>
-                      <td className="px-4 py-1.5">{p.descricao}</td>
-                      <td className="px-4 py-1.5 text-muted-foreground">{p.unidade}</td>
-                      <td className="px-4 py-1.5 text-muted-foreground">
-                        {[p.grupo, p.subgrupo].filter(Boolean).join(" / ")}
+                    <tr key={p.codigo} className={cn(tabela.linha, "h-10")}>
+                      <td className={cn(tabela.td, "pl-5 text-brand-muted tabular-nums")}>
+                        {p.codigo}
+                      </td>
+                      <CelulaProduto p={p} />
+                      <td className={tabela.td}>
+                        <Selo>{p.unidade}</Selo>
                       </td>
                       <td
                         className={cn(
-                          "px-4 py-1.5 text-right tabular-nums",
-                          p.custo === 0 && "text-destructive",
+                          tabela.td,
+                          "text-right tabular-nums",
+                          p.custo === 0 && "font-medium text-destructive",
                         )}
                       >
                         {moedaUnitaria(p.custo)}
                       </td>
-                      <td className="px-4 py-1.5 text-right tabular-nums">
+                      <td className={cn(tabela.td, "pr-5 text-right tabular-nums")}>
                         {moedaUnitaria(p.venda)}
                       </td>
                     </tr>
@@ -299,34 +368,30 @@ function Importar() {
                 </tbody>
               </table>
               {leitura.produtos.length > 100 && (
-                <div className="px-4 py-2 font-mono text-[11px] text-muted-foreground">
+                <div className={tabela.rodape}>
                   Mostrando 100 de {numero(leitura.produtos.length)} produtos.
                 </div>
               )}
             </div>
           )}
 
-          <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-            <button
-              onClick={() => {
-                setLeitura(null);
-                setArquivo(null);
-                if (entrada.current) entrada.current.value = "";
-              }}
-              className={classeBotao("fantasma")}
-            >
-              <X size={13} /> CANCELAR
-            </button>
-            <button
-              onClick={confirmar}
-              disabled={leitura.erros.length > 0 || importar.isPending}
-              className={classeBotao("primario", "px-5")}
-            >
-              <Upload size={13} />{" "}
-              {importar.isPending
-                ? "IMPORTANDO…"
-                : `IMPORTAR ${numero(leitura.produtos.length)} PRODUTOS`}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#eef0f7] bg-[#fafbfe] px-5 py-3">
+            <p className="text-meta text-brand-subtle">Confira a prévia: nada foi gravado ainda.</p>
+            <div className="flex gap-2">
+              <button onClick={limpar} className={classeBotao("contorno")}>
+                <X /> Cancelar
+              </button>
+              <LoadingButton
+                variant="brand"
+                onClick={confirmar}
+                disabled={leitura.erros.length > 0}
+                loading={importar.isPending}
+                loadingText="Importando…"
+                icon={<Upload />}
+              >
+                Importar {numero(leitura.produtos.length)} produtos
+              </LoadingButton>
+            </div>
           </div>
         </div>
       )}
@@ -355,20 +420,16 @@ function Catalogo() {
 
   return (
     <Secao
-      rotulo={`Catálogo de custos · ${numero(total)} produtos`}
+      rotulo="Catálogo de custos"
+      descricao={`${numero(total)} ${total === 1 ? "produto" : "produtos"}${busca ? " encontrados" : ""}`}
+      icone={Package}
       direita={
-        <div className="relative w-80">
-          <Search
-            size={13}
-            className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground"
-          />
-          <input
-            className="field-tech w-full pl-8"
-            placeholder="Descrição, código ou código de barras"
-            value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-          />
-        </div>
+        <Busca
+          valor={texto}
+          aoMudar={setTexto}
+          placeholder="Descrição, código ou código de barras"
+          className="w-full sm:w-80"
+        />
       }
     >
       {custos.isLoading && <Carregando />}
@@ -379,46 +440,46 @@ function Catalogo() {
       )}
       {custos.data && custos.data.itens.length === 0 && (
         <div className="p-5">
-          <Vazio>{busca ? "Nada encontrado" : "Nenhum custo importado ainda"}</Vazio>
+          {busca ? (
+            <Vazio>Nada encontrado para “{busca}”</Vazio>
+          ) : (
+            <Vazio icone={Package} titulo="Nenhum custo importado ainda">
+              Busque o relatório do ERP ou arraste o arquivo exportado no quadro acima.
+            </Vazio>
+          )}
         </div>
       )}
       {custos.data && custos.data.itens.length > 0 && (
-        <div className={cn("overflow-x-auto", custos.isFetching && "opacity-60")}>
-          <table className="w-full font-mono text-xs">
+        <div
+          className={cn("overflow-x-auto transition-opacity", custos.isFetching && "opacity-60")}
+        >
+          <table className={cn(tabela.tabela, "min-w-[640px]")}>
             <thead>
-              <tr className="border-b border-border text-left">
-                {["Código", "Descrição", "Un", "Grupo", "Custo", "Venda", "Markup"].map((h, i) => (
-                  <th
-                    key={h}
-                    className={cn("label-tech px-4 py-2.5 font-normal", i > 3 && "text-right")}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
+              <CabecalhoProdutos markup />
             </thead>
             <tbody>
               {custos.data.itens.map((p) => (
-                <tr
-                  key={p.codigo}
-                  className="border-b border-border/60 last:border-0 hover:bg-sunken"
-                >
-                  <td className="px-4 py-2 text-primary/80">{p.codigo}</td>
-                  <td className="px-4 py-2">{p.descricao}</td>
-                  <td className="px-4 py-2 text-muted-foreground">{p.unidade}</td>
-                  <td className="px-4 py-2 text-muted-foreground">
-                    {[p.grupo, p.subgrupo].filter(Boolean).join(" / ")}
+                <tr key={p.codigo} className={cn(tabela.linha, "hover:bg-[#f8f9fd]")}>
+                  <td className={cn(tabela.td, "pl-5 text-brand-muted tabular-nums")}>
+                    {p.codigo}
+                  </td>
+                  <CelulaProduto p={p} />
+                  <td className={tabela.td}>
+                    <Selo>{p.unidade}</Selo>
                   </td>
                   <td
                     className={cn(
-                      "px-4 py-2 text-right tabular-nums",
-                      p.custo === 0 && "text-destructive",
+                      tabela.td,
+                      "text-right tabular-nums",
+                      p.custo === 0 && "font-medium text-destructive",
                     )}
                   >
                     {moedaUnitaria(p.custo)}
                   </td>
-                  <td className="px-4 py-2 text-right tabular-nums">{moedaUnitaria(p.venda)}</td>
-                  <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">
+                  <td className={cn(tabela.td, "text-right tabular-nums")}>
+                    {moedaUnitaria(p.venda)}
+                  </td>
+                  <td className={cn(tabela.td, "pr-5 text-right text-brand-muted tabular-nums")}>
                     {p.custo > 0 ? `${numero(p.venda / p.custo, 2, 2)}×` : "—"}
                   </td>
                 </tr>
@@ -428,24 +489,24 @@ function Catalogo() {
         </div>
       )}
       {paginas > 1 && (
-        <div className="flex items-center justify-between border-t border-border px-4 py-2 font-mono text-[11px] text-muted-foreground">
-          <span>
+        <div className="flex items-center justify-between border-t border-[#eef0f7] px-5 py-2.5">
+          <span className="text-meta text-brand-muted">
             Página {pagina} de {paginas}
           </span>
-          <div className="flex gap-3">
+          <div className="flex gap-2">
             <button
               disabled={pagina <= 1}
               onClick={() => setPagina((p) => p - 1)}
-              className="hover:text-primary disabled:opacity-40"
+              className={classeBotao("contorno", "h-control-sm")}
             >
-              ← anterior
+              <ChevronLeft /> Anterior
             </button>
             <button
               disabled={pagina >= paginas}
               onClick={() => setPagina((p) => p + 1)}
-              className="hover:text-primary disabled:opacity-40"
+              className={classeBotao("contorno", "h-control-sm")}
             >
-              próxima →
+              Próxima <ChevronRight />
             </button>
           </div>
         </div>
@@ -456,26 +517,101 @@ function Catalogo() {
 
 function Historico() {
   const importacoes = useImportacoes();
+  const lista = importacoes.data ?? [];
   return (
-    <Secao rotulo="Importações">
+    <Secao
+      rotulo="Importações"
+      descricao="Histórico das atualizações de custo · as 30 mais recentes"
+      icone={History}
+      direita={
+        lista.length > 0 && (
+          <Selo tom="marca" className="text-meta">
+            {lista.length} {lista.length === 1 ? "importação" : "importações"}
+          </Selo>
+        )
+      }
+    >
       {importacoes.isLoading && <Carregando />}
-      {importacoes.data && importacoes.data.length === 0 && (
-        <div className="p-5 font-mono text-xs text-muted-foreground">Nenhuma importação ainda.</div>
+      {importacoes.error && (
+        <div className="p-5">
+          <Mensagem tipo="erro">{mensagemDeErro(importacoes.error)}</Mensagem>
+        </div>
       )}
-      <div className="divide-y divide-border">
-        {(importacoes.data ?? []).map((i) => (
-          <div key={i.id} className="px-4 py-2.5 font-mono text-xs">
-            <div className="flex justify-between gap-2">
-              <span className="truncate">{i.arquivoNome}</span>
-              <span className="shrink-0 text-muted-foreground">{dataHora(i.createdAt)}</span>
-            </div>
-            <div className="mt-0.5 text-[11px] text-muted-foreground">
-              {numero(i.totalProdutos)} produtos · {numero(i.novos)} novos · {numero(i.atualizados)}{" "}
-              atualizados{i.emitidoEm ? ` · emitido ${i.emitidoEm}` : ""}
-            </div>
-          </div>
-        ))}
-      </div>
+      {importacoes.data && lista.length === 0 && (
+        <div className="p-5">
+          <Vazio icone={History}>Nenhuma importação ainda.</Vazio>
+        </div>
+      )}
+      {lista.length > 0 && (
+        <div className="max-h-[360px] overflow-auto">
+          <table className={cn(tabela.tabela, "min-w-[680px]")}>
+            <thead className="sticky top-0 z-10">
+              <tr className={tabela.cabeca}>
+                <th className={cn(tabela.th, "w-40 pl-5")}>Data</th>
+                <th className={tabela.th}>Origem</th>
+                <th className={cn(tabela.th, "w-24 text-right")}>Produtos</th>
+                <th className={cn(tabela.th, "w-24 text-right")}>Novos</th>
+                <th className={cn(tabela.th, "w-24 text-right")}>Atualizados</th>
+                <th className={cn(tabela.th, "w-44 pr-5 text-right")}>Relatório emitido em</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((i) => {
+                const doErp = i.arquivoNome === NOME_RELATORIO_ERP;
+                const Icone = doErp ? CloudDownload : FileSpreadsheet;
+                return (
+                  <tr key={i.id} className={cn(tabela.linha, "hover:bg-[#f8f9fd]")}>
+                    <td className={cn(tabela.td, "pl-5 tabular-nums")}>{dataHora(i.createdAt)}</td>
+                    <td className={tabela.td}>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className={cn(
+                            "grid size-7 shrink-0 place-items-center rounded-md",
+                            doErp ? "bg-[#eef2ff] text-brand-blue" : "bg-[#e9f6ee] text-[#16a34a]",
+                          )}
+                        >
+                          <Icone className="size-3.5" strokeWidth={2} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="font-medium whitespace-nowrap">
+                            {doErp ? "Buscado do ERP" : "Arquivo enviado"}
+                          </div>
+                          {!doErp && (
+                            <div
+                              className="truncate text-meta text-brand-subtle"
+                              title={i.arquivoNome}
+                            >
+                              {i.arquivoNome}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </td>
+                    <td className={cn(tabela.td, "text-right font-medium tabular-nums")}>
+                      {numero(i.totalProdutos)}
+                    </td>
+                    <td
+                      className={cn(
+                        tabela.td,
+                        "text-right tabular-nums",
+                        i.novos > 0 ? "font-medium text-success" : "text-brand-muted",
+                      )}
+                    >
+                      {i.novos > 0 ? `+${numero(i.novos)}` : "0"}
+                    </td>
+                    <td className={cn(tabela.td, "text-right text-brand-muted tabular-nums")}>
+                      {numero(i.atualizados)}
+                    </td>
+                    <td className={cn(tabela.td, "pr-5 text-right text-brand-muted tabular-nums")}>
+                      {i.emitidoEm ?? "—"}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </Secao>
   );
 }
