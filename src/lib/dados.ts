@@ -1,7 +1,7 @@
 // Tipos das respostas de /api/ficha (bjapi) e os hooks de consulta/gravação.
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, apiArquivo } from "./api";
 import type { Percentuais, PercentuaisFicha } from "./calculo";
 
 export type ProdutoCusto = {
@@ -28,6 +28,8 @@ export type Importacao = {
 
 export type SessaoFicha = {
   empresa: { id: string; nome: string; slug: string };
+  /** A loja tem o login do site do Beija-Flor ERP na integração: dá para buscar o relatório. */
+  erpDisponivel: boolean;
   ultimaImportacao: Importacao | null;
   produtosComCusto: number;
 };
@@ -245,6 +247,16 @@ export function useSalvarParametros() {
       api<Parametros>("/ficha/parametros", { method: "PUT", body: dados }),
     onSuccess: (p) => qc.setQueryData(["parametros"], p),
   });
+}
+
+// A bjapi entra no site do ERP com o login da integração e devolve o relatório
+// "Produtos - Dados Fiscais" em .xls, o mesmo do "Exportar para Excel". Nada é
+// gravado: o arquivo passa pela mesma leitura e prévia do arquivo enviado à mão.
+export const NOME_RELATORIO_ERP = "Beija-Flor ERP - Produtos Dados Fiscais.xls";
+
+export async function baixarRelatorioErp(): Promise<File> {
+  const blob = await apiArquivo("/ficha/custos/relatorio-erp");
+  return new File([blob], NOME_RELATORIO_ERP, { type: "application/vnd.ms-excel" });
 }
 
 export function useImportarCustos() {

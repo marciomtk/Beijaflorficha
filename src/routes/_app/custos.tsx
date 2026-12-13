@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { FileSpreadsheet, Search, Upload, X } from "lucide-react";
+import { Download, FileSpreadsheet, Search, Upload, X } from "lucide-react";
 import {
   Carregando,
   Indicador,
@@ -11,7 +11,13 @@ import {
   classeBotao,
 } from "@/components/base";
 import { mensagemDeErro } from "@/lib/api";
-import { useCustos, useImportacoes, useImportarCustos } from "@/lib/dados";
+import {
+  baixarRelatorioErp,
+  useCustos,
+  useImportacoes,
+  useImportarCustos,
+  useSessaoFicha,
+} from "@/lib/dados";
 import { dataHora, moedaUnitaria, numero } from "@/lib/formato";
 import { lerArquivo, type LeituraRelatorio } from "@/lib/importacao";
 import { cn } from "@/lib/utils";
@@ -42,10 +48,12 @@ function Custos() {
 
 function Importar() {
   const importar = useImportarCustos();
+  const erpDisponivel = useSessaoFicha().data?.erpDisponivel ?? false;
   const entrada = useRef<HTMLInputElement>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [leitura, setLeitura] = useState<LeituraRelatorio | null>(null);
   const [lendo, setLendo] = useState(false);
+  const [buscando, setBuscando] = useState(false);
   const [erro, setErro] = useState("");
   const [ok, setOk] = useState("");
   const [arrastando, setArrastando] = useState(false);
@@ -73,6 +81,24 @@ function Importar() {
     }
   };
 
+  const buscarDoErp = async () => {
+    setErro("");
+    setOk("");
+    setLeitura(null);
+    setArquivo(null);
+    setBuscando(true);
+    let f: File;
+    try {
+      f = await baixarRelatorioErp();
+    } catch (e) {
+      setErro(`Não foi possível buscar o relatório no ERP: ${mensagemDeErro(e)}`);
+      return;
+    } finally {
+      setBuscando(false);
+    }
+    await escolher(f);
+  };
+
   const confirmar = async () => {
     if (!arquivo || !leitura || leitura.erros.length) return;
     setErro("");
@@ -98,16 +124,40 @@ function Importar() {
     <Secao rotulo="Importar relatório de custos" destaque>
       <div className="grid gap-6 px-5 py-5 lg:grid-cols-[1fr_1.2fr]">
         <div className="space-y-2 text-sm">
-          <p className="font-semibold">Como exportar do Beija-Flor ERP</p>
+          {erpDisponivel && (
+            <div className="mb-4 space-y-2 border-b border-border pb-4">
+              <p className="font-semibold">Buscar direto do Beija-Flor ERP</p>
+              <p className="text-muted-foreground">
+                O BFStore entra no site do ERP com o login da integração da loja e baixa o relatório{" "}
+                <span className="text-foreground">Produtos - Dados Fiscais</span>. Você confere a
+                prévia antes de importar.
+              </p>
+              <button
+                type="button"
+                onClick={buscarDoErp}
+                disabled={buscando || lendo || importar.isPending}
+                className={classeBotao("primario", "px-5")}
+              >
+                <Download size={13} /> {buscando ? "BUSCANDO NO ERP…" : "BUSCAR DO ERP"}
+              </button>
+            </div>
+          )}
+          <p className="font-semibold">
+            {erpDisponivel ? "Ou exporte à mão" : "Como exportar do Beija-Flor ERP"}
+          </p>
           <ol className="ml-4 list-decimal space-y-1 text-muted-foreground">
             <li>
-              Emita o relatório <span className="text-foreground">Produtos - Dados Fiscais</span> (o
-              que lista Código, Descrição, Unidade, Custo e Venda por grupo).
+              No ERP, abra{" "}
+              <span className="text-foreground">
+                Relatórios › Listas › Produtos - Dados Fiscais
+              </span>{" "}
+              e deixe os filtros em branco.
             </li>
             <li>
-              Exporte em <span className="text-foreground">Excel (.xls)</span>.
+              Na seta do botão <span className="text-foreground">Gráfico</span>, escolha{" "}
+              <span className="text-foreground">Exportar para Excel</span>.
             </li>
-            <li>Arraste o arquivo aqui. Nada é gravado antes de você confirmar.</li>
+            <li>Arraste o arquivo .xls aqui. Nada é gravado antes de você confirmar.</li>
           </ol>
           <p className="font-mono text-[11px] text-muted-foreground">
             Cada importação atualiza custo, preço e descrição pelo código do produto. As fichas

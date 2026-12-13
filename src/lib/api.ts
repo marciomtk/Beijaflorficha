@@ -55,7 +55,16 @@ export const definirAoExpirar = (fn: () => void) => {
 
 type Opcoes = { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown; semToken?: boolean };
 
-export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+const lerJson = (texto: string): unknown => {
+  try {
+    return texto ? JSON.parse(texto) : null;
+  } catch {
+    return null; // corpo não-JSON
+  }
+};
+
+// Faz a chamada e transforma resposta de erro em ErroApi; devolve a resposta ainda não lida.
+async function requisitar(caminho: string, opcoes: Opcoes): Promise<Response> {
   const sessao = lerSessao();
   let res: Response;
   try {
@@ -70,30 +79,30 @@ export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
   } catch {
     throw new ErroApi(`Não foi possível falar com a API do BFStore (${API_URL}).`, 0);
   }
+  if (res.ok) return res;
 
+  const corpo = (lerJson(await res.text()) ?? {}) as {
+    message?: string;
+    issues?: { path: string; message: string }[];
+  };
+  let msg = corpo.message ?? `Erro ${res.status} na API do BFStore.`;
+  if (corpo.issues?.length) msg += ` ${corpo.issues.map((i) => i.message).join(" · ")}`;
+  if (res.status === 401 && !opcoes.semToken) {
+    limparSessao();
+    aoExpirar?.();
+  }
+  throw new ErroApi(msg, res.status);
+}
+
+export async function api<T>(caminho: string, opcoes: Opcoes = {}): Promise<T> {
+  const res = await requisitar(caminho, opcoes);
   if (res.status === 204) return undefined as T;
-  const texto = await res.text();
-  let json: unknown = null;
-  try {
-    json = texto ? JSON.parse(texto) : null;
-  } catch {
-    /* corpo não-JSON */
-  }
+  return lerJson(await res.text()) as T;
+}
 
-  if (!res.ok) {
-    const corpo = (json ?? {}) as {
-      message?: string;
-      issues?: { path: string; message: string }[];
-    };
-    let msg = corpo.message ?? `Erro ${res.status} na API do BFStore.`;
-    if (corpo.issues?.length) msg += ` ${corpo.issues.map((i) => i.message).join(" · ")}`;
-    if (res.status === 401 && !opcoes.semToken) {
-      limparSessao();
-      aoExpirar?.();
-    }
-    throw new ErroApi(msg, res.status);
-  }
-  return json as T;
+// Resposta binária (ex.: o relatório baixado do ERP).
+export async function apiArquivo(caminho: string): Promise<Blob> {
+  return (await requisitar(caminho, {})).blob();
 }
 
 export async function entrar(usuario: string, senha: string, manterConectado: boolean) {
