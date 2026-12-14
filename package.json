@@ -3,7 +3,7 @@
   "private": true,
   "sideEffects": false,
   "type": "module",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Ficha técnica, produção e formação de preço para lojas do Beija-Flor ERP",
   "author": "RinoCode",
   "engines": {

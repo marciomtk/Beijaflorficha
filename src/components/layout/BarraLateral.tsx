@@ -7,7 +7,6 @@ import {
   Plus,
   Receipt,
   RefreshCw,
-  SlidersHorizontal,
   type LucideIcon,
 } from "lucide-react";
 import { Logo, Simbolo } from "@/components/marca";
@@ -18,7 +17,7 @@ import { dataHora, numero } from "@/lib/formato";
 import { cn } from "@/lib/utils";
 
 type Item = {
-  to: "/" | "/producoes" | "/custos" | "/parametros";
+  to: "/" | "/producoes" | "/custos";
   rotulo: string;
   icone: LucideIcon;
   ativo: (caminho: string) => boolean;
@@ -38,12 +37,6 @@ const NAVEGACAO: Item[] = [
     ativo: (c) => c.startsWith("/producoes") && c !== "/producoes/nova",
   },
   { to: "/custos", rotulo: "Custos do ERP", icone: Receipt, ativo: (c) => c.startsWith("/custos") },
-  {
-    to: "/parametros",
-    rotulo: "Parâmetros de preço",
-    icone: SlidersHorizontal,
-    ativo: (c) => c.startsWith("/parametros"),
-  },
 ];
 
 /** No modo recolhido, o rótulo do item aparece como dica à direita. */

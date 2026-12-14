@@ -295,3 +295,12 @@ input[aria-invalid="true"]:is(:-webkit-autofill, :autofill):focus {
 .decoracao-com-pausa [class*="animate-glow"] {
   animation-iteration-count: 3;
 }
+
+/*
+ * Com a barra "Salvar ficha" do rodapé na tela, os avisos (sonner, canto inferior) sobem para
+ * não cobrir o botão dela. !important porque o sonner grava os deslocamentos no style do <ol>.
+ */
+body:has([data-barra-salvar]) [data-sonner-toaster][data-y-position="bottom"] {
+  --offset-bottom: 5.5rem !important;
+  --mobile-offset-bottom: 5.5rem !important;
+}

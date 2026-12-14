@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   BadgePercent,
@@ -372,6 +372,28 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
     }
   };
 
+  // Ctrl+S (Cmd+S no Mac) salva a ficha em vez de abrir o "Salvar página" do navegador.
+  const botaoSalvar = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const atalho = (ev: KeyboardEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== "s") return;
+      ev.preventDefault();
+      if (ev.repeat || !alterado) return;
+      // Tira o foco do campo antes: o campo numérico só arredonda o valor ao perder o foco.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      // No ciclo seguinte o botão já enxerga o valor arredondado; desabilitado (salvando), não faz nada.
+      setTimeout(() => botaoSalvar.current?.click());
+    };
+    window.addEventListener("keydown", atalho);
+    return () => window.removeEventListener("keydown", atalho);
+  }, [alterado]);
+
+  // Erro ao salvar pela barra do rodapé: a mensagem fica no topo, então leva a pessoa até ela.
+  const caixaErros = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (erros.length) caixaErros.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [erros]);
+
   const apagar = async () => {
     if (!id) return;
     const ok = await confirmar({
@@ -438,11 +460,13 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
               </button>
             )}
             <LoadingButton
+              ref={botaoSalvar}
               variant="brand"
               onClick={gravar}
               loading={salvar.isPending}
               loadingText="Salvando…"
               icon={<Check />}
+              title="Salvar ficha (Ctrl+S)"
             >
               Salvar ficha
             </LoadingButton>
@@ -451,17 +475,20 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
       />
 
       {erros.length > 0 && (
-        <Mensagem tipo="erro">
-          {erros.length === 1 ? (
-            erros[0]
-          ) : (
-            <ul className="ml-4 list-disc">
-              {erros.map((m) => (
-                <li key={m}>{m}</li>
-              ))}
-            </ul>
-          )}
-        </Mensagem>
+        // A margem do scroll desconta a barra superior fixa.
+        <div ref={caixaErros} className="scroll-mt-[calc(var(--spacing-topbar)+1rem)]">
+          <Mensagem tipo="erro">
+            {erros.length === 1 ? (
+              erros[0]
+            ) : (
+              <ul className="ml-4 list-disc">
+                {erros.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            )}
+          </Mensagem>
+        </div>
       )}
 
       <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -763,6 +790,31 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
           )}
         </aside>
       </div>
+
+      {/* Com alterações pendentes, o "Salvar" fica sempre à mão no rodapé, em qualquer ponto da rolagem. */}
+      {alterado && (
+        <div
+          data-barra-salvar
+          className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-xl border border-[#e6e9f4] bg-white/95 py-2.5 pr-2.5 pl-4 shadow-[0_12px_32px_-12px_rgba(16,28,69,0.35)] backdrop-blur-sm animate-in fade-in-0 slide-in-from-bottom-3"
+        >
+          <p className="flex items-center gap-2 text-ui font-medium text-brand-ink">
+            <span className="size-2 rounded-full bg-[#f59e0b]" aria-hidden="true" />
+            Alterações não salvas
+            <span className="hidden font-normal text-brand-muted sm:inline">
+              · Ctrl+S para salvar
+            </span>
+          </p>
+          <LoadingButton
+            variant="brand"
+            onClick={gravar}
+            loading={salvar.isPending}
+            loadingText="Salvando…"
+            icon={<Check />}
+          >
+            Salvar ficha
+          </LoadingButton>
+        </div>
+      )}
       {dialogo}
     </div>
   );
