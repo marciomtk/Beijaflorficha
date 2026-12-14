@@ -158,6 +158,10 @@ function Login() {
                 Use o mesmo login do painel administrativo da sua loja no BFStore.
               </p>
             </form>
+            {/* Versão (campo "version" do package.json): o suporte sabe qual versão a pessoa está usando */}
+            <p className="mt-[1.5rem] text-center text-[0.95rem] text-brand-muted/80 tabular-nums">
+              Versão {__APP_VERSION__}
+            </p>
           </div>
         </main>
       </div>

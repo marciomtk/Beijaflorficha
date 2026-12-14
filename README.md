@@ -38,6 +38,9 @@ npm run typecheck
 
 A bjapi precisa ter as tabelas `Ficha*` no banco (`npx prisma db push` na bjapi).
 
+A tela de login mostra a versão (campo `version` do `package.json`). Ao publicar uma versão nova,
+suba o número antes do commit: `npm version patch --no-git-tag-version` (correção) ou `minor` (novidade).
+
 ## Produção (Plesk / Passenger)
 
 O build gera um servidor Node em `.output/` (preset `node-server` do Nitro), com as dependências dentro.
