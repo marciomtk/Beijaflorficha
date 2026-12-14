@@ -4,7 +4,19 @@
 //     nitro (build-only using cloudflare as a default target), VITE_* env injection, @ path alias,
 //     React/TanStack dedupe, error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+
+// O Nitro usa um index.html na raiz do projeto como página de TODAS as rotas, e o app some. O Plesk
+// cria um (a "Domain Default page") na pasta do domínio, então o build no servidor para aqui com o
+// motivo, em vez de publicar a página padrão.
+if (existsSync(fileURLToPath(new URL("./index.html", import.meta.url)))) {
+  throw new Error(
+    "Há um index.html na raiz do projeto (no Plesk, a página padrão do domínio). Apague-o: o " +
+      "Nitro o serviria em todas as rotas no lugar do app.",
+  );
+}
 
 export default defineConfig({
   tanstackStart: {

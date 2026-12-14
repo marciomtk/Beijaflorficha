@@ -41,8 +41,25 @@ A bjapi precisa ter as tabelas `Ficha*` no banco (`npx prisma db push` na bjapi)
 ## Produção (Plesk / Passenger)
 
 O build gera um servidor Node em `.output/` (preset `node-server` do Nitro), com as dependências dentro.
-Quem sobe esse servidor é o `app.js` da raiz. Ele não pode se chamar `server.js`, porque o Nitro usaria
-o arquivo como entrada do build.
+
+### Como está no ar (`ficha.bfstore.app.br`)
+
+- **Código**: o Git do Plesk implanta o `main` em `/fichaBeijaFlor` e compila lá (gera o `.output`).
+- **Plesk › Node.js**: Raiz do aplicativo `/fichaBeijaFlor/.output`, arquivo de inicialização
+  `server/index.mjs` (o Plesk o carrega por um `.output/.bootstrap.cjs` que ele mesmo gera), Raiz do
+  documento `/fichaBeijaFlor/.output/public`, Node 24, modo production.
+- **API**: variável `VITE_API_URL = https://api.bfstore.app.br/api` na aba **Ambiente**, **com** o `/api`
+  no fim. Ela vale mais que o `.env.production`; salvar a aba já reinicia o app.
+- **Depois de cada "Implante agora"**, clique em **Reiniciar aplicativo**: o deploy recompila o
+  `.output`, mas o Passenger só troca o processo quando o app é reiniciado.
+- **Nunca deixe um `index.html` em `/fichaBeijaFlor`**: o Plesk cria um (a "Domain Default page") ao
+  criar o domínio, e o Nitro o publicaria em todas as rotas no lugar do app. O `vite.config.ts` agora
+  interrompe o build se encontrar esse arquivo.
+
+### Alternativa: subir pelo `app.js`
+
+O `app.js` da raiz sobe o mesmo servidor e lê o `.env.production` da pasta do app. Ele não pode se
+chamar `server.js`, porque o Nitro usaria o arquivo como entrada do build.
 
 1. **Build** (na máquina): `npm ci && npm run build`. O build usa o `VITE_API_URL` do `.env.production`.
    Para fazer o build no próprio servidor, depois de um pull pelo Git do Plesk, use
