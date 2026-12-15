@@ -17,9 +17,11 @@ import {
   tomVariacao,
 } from "@/components/base";
 import { mensagemDeErro } from "@/lib/api";
+import { BotaoImprimir } from "@/components/relatorios/BotaoImprimir";
 import { useFichas, useProducoes } from "@/lib/dados";
 import { resultadoDe } from "@/lib/ficha";
 import { data as fmtData, moeda, moedaUnitaria, numero, pct } from "@/lib/formato";
+import { useImpressao } from "@/lib/relatorios";
 import { cn } from "@/lib/utils";
 import ilustracaoSemProducoes from "@/assets/ilustracoes/producoes-vazio.svg";
 
@@ -50,6 +52,7 @@ function Producoes() {
   const navigate = useNavigate();
   const fichas = useFichas();
   const producoes = useProducoes(fichaId);
+  const { imprimirProducao, imprimindo } = useImpressao();
 
   const linhas = useMemo(
     () => (producoes.data ?? []).map((p) => ({ p, r: resultadoDe(p) })),
@@ -179,6 +182,9 @@ function Producoes() {
                       {h}
                     </th>
                   ))}
+                  <th className={cn(tabela.th, "w-12 px-2")}>
+                    <span className="sr-only">Imprimir</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -235,6 +241,16 @@ function Producoes() {
                       )}
                     >
                       {pct(r.variacaoCustoUnitarioPct, 1, true)}
+                    </td>
+                    <td className={cn(tabela.td, "w-12 px-2 py-0 text-right")}>
+                      <BotaoImprimir
+                        compacto
+                        rotulo={`Imprimir produção de ${fmtData(p.data)} (${p.nome})`}
+                        dica="Imprimir relatório da produção"
+                        carregando={imprimindo === `producao:${p.id}`}
+                        desabilitado={!!imprimindo && imprimindo !== `producao:${p.id}`}
+                        onImprimir={() => void imprimirProducao(p.id)}
+                      />
                     </td>
                   </tr>
                 ))}

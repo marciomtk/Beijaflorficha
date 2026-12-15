@@ -34,6 +34,7 @@ import {
   tabela,
   tomVariacao,
 } from "@/components/base";
+import { BotaoImprimir } from "@/components/relatorios/BotaoImprimir";
 import { ProdutoBusca } from "@/components/ProdutoBusca";
 import { useConfirmacao } from "@/components/comum/Confirmacao";
 import { LoadingButton } from "@/components/comum/LoadingButton";
@@ -52,7 +53,9 @@ import {
   fatorAutomatico,
   normalizarUnidade,
   unidadesSugeridas,
+  chaveAdicional,
   type ChavePct,
+  type Percentuais,
   type PercentuaisFicha,
 } from "@/lib/calculo";
 import {
@@ -73,6 +76,7 @@ import {
   numero,
   pct,
 } from "@/lib/formato";
+import { useImpressao } from "@/lib/relatorios";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/fichas/$id")({
@@ -114,7 +118,10 @@ type Estado = {
   itens: ItemEd[];
 };
 
-const pctsVazios = Object.fromEntries(CHAVES_PCT.map((k) => [k, null])) as PercentuaisFicha;
+const pctsVazios: PercentuaisFicha = {
+  ...(Object.fromEntries(CHAVES_PCT.map((k) => [k, null])) as Record<ChavePct, null>),
+  pctsAdicionais: {},
+};
 /**
  * Chave de cada linha do editor. Aleatória de propósito: um contador no módulo volta a zero
  * quando o Vite recarrega o arquivo (HMR) e repetia chaves de linhas já na tela, fazendo uma
@@ -157,7 +164,10 @@ function estadoInicial(f: FichaDetalhe | undefined): Estado {
     unidadeRendimento: f.unidadeRendimento,
     observacoes: f.observacoes ?? "",
     ativo: f.ativo,
-    pcts: Object.fromEntries(CHAVES_PCT.map((k) => [k, f[k]])) as PercentuaisFicha,
+    pcts: {
+      ...(Object.fromEntries(CHAVES_PCT.map((k) => [k, f[k]])) as Record<ChavePct, number | null>),
+      pctsAdicionais: { ...(f.pctsAdicionais ?? {}) },
+    },
     itens: f.itens.map((i) => ({
       chave: novaChave(),
       produtoCodigo: i.produtoCodigo,
@@ -183,6 +193,10 @@ function paraEnvio(e: Estado): FichaEnvio | null {
     observacoes: e.observacoes.trim() || null,
     ativo: e.ativo,
     ...e.pcts,
+    // Em ordem fixa: tirar e repor um valor próprio não conta como alteração.
+    pctsAdicionais: Object.fromEntries(
+      Object.entries(e.pcts.pctsAdicionais).sort(([x], [y]) => x.localeCompare(y)),
+    ),
     itens: e.itens.map((i) => ({
       produtoCodigo: i.produtoCodigo,
       descricao: i.descricao.trim(),
@@ -244,6 +258,7 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
   const padrao = useParametros().data!;
   const salvar = useSalvarFicha();
   const excluir = useExcluirFicha();
+  const { imprimirFicha, imprimindo } = useImpressao();
   // O que está gravado (para saber se há alteração não salva).
   const [inicial, setInicial] = useState(() => estadoInicial(ficha));
   const [e, setE] = useState<Estado>(inicial);
@@ -449,6 +464,14 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
               >
                 <Factory /> Registrar produção
               </Link>
+            )}
+            {id && (
+              <BotaoImprimir
+                dica={alterado ? "Salve a ficha antes de imprimir" : "Imprimir relatório da ficha"}
+                desabilitado={alterado}
+                carregando={imprimindo !== null}
+                onImprimir={() => void imprimirFicha(id)}
+              />
             )}
             {id && producoes.length === 0 && (
               <button
@@ -678,6 +701,15 @@ function Editor({ id, ficha }: { id: string | null; ficha: FichaDetalhe | undefi
             pcts={e.pcts}
             padrao={padrao}
             onPct={(k, v) => up({ pcts: { ...e.pcts, [k]: v } })}
+            onPctAdicional={(idPct, v) => {
+              const { [idPct]: _antes, ...outros } = e.pcts.pctsAdicionais;
+              up({
+                pcts: {
+                  ...e.pcts,
+                  pctsAdicionais: v === null ? outros : { ...outros, [idPct]: v },
+                },
+              });
+            }}
             custoBase={custoBase}
             unidade={unidadeFinal}
             sugerido={r.sugerido}
@@ -1029,11 +1061,89 @@ const CORES_PARTES: Record<string, string> = {
   despesasAdmPct: "bg-[#06b6d4]",
   margemPct: "bg-[#16a34a]",
 };
+// Cores dos percentuais adicionais, na ordem em que a loja os cadastrou.
+const CORES_ADICIONAIS = [
+  "bg-[#ec4899]",
+  "bg-[#14b8a6]",
+  "bg-[#a16207]",
+  "bg-[#6366f1]",
+  "bg-[#84cc16]",
+  "bg-[#f97316]",
+];
+const corDaParte = (chave: string, adicionais: Percentuais["pctsAdicionais"]) => {
+  const n = adicionais.findIndex((a) => chaveAdicional(a.id) === chave);
+  return n >= 0 ? CORES_ADICIONAIS[n % CORES_ADICIONAIS.length] : CORES_PARTES[chave];
+};
+
+/** Uma linha de percentual: valor próprio da ficha ou o padrão da loja. */
+function LinhaPct({
+  rotulo,
+  detalhe,
+  cor,
+  destaque,
+  valor,
+  padrao,
+  emReais,
+  onChange,
+}: {
+  rotulo: string;
+  detalhe?: string;
+  cor: string | undefined;
+  destaque?: boolean;
+  valor: number | null;
+  padrao: number;
+  emReais: number | null;
+  onChange: (v: number | null) => void;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_92px_68px] items-center gap-2">
+      <div className="min-w-0">
+        <div className="flex items-start gap-1.5">
+          <span className={cn("mt-1.5 size-2 shrink-0 rounded-full", cor)} />
+          <span
+            className={cn(
+              "text-ui leading-snug",
+              destaque ? "font-semibold text-brand-navy" : "font-medium text-brand-ink",
+            )}
+          >
+            {rotulo}
+          </span>
+        </div>
+        <div className="pl-3.5 text-micro text-brand-subtle">
+          {detalhe && <>{detalhe} · </>}
+          {valor !== null ? (
+            <button
+              className="focus-ring inline-flex items-center gap-1 rounded-sm font-medium text-brand-blue hover:underline"
+              onClick={() => onChange(null)}
+            >
+              <RotateCcw className="size-3" /> padrão da loja {pct(padrao)}
+            </button>
+          ) : (
+            "padrão da loja"
+          )}
+        </div>
+      </div>
+      <NumeroInput
+        valor={valor}
+        onChange={onChange}
+        placeholder={pct(padrao).replace("%", "")}
+        sufixo="%"
+        casas={3}
+        ariaLabel={rotulo}
+        compacto
+      />
+      <div className="text-right text-meta text-brand-muted tabular-nums">
+        {moedaUnitaria(emReais)}
+      </div>
+    </div>
+  );
+}
 
 function Precificacao({
   pcts,
   padrao,
   onPct,
+  onPctAdicional,
   custoBase,
   unidade,
   sugerido,
@@ -1048,12 +1158,13 @@ function Precificacao({
   simulacao,
 }: {
   pcts: PercentuaisFicha;
-  padrao: Record<ChavePct, number>;
+  padrao: Percentuais;
   onPct: (k: ChavePct, v: number | null) => void;
+  onPctAdicional: (id: string, v: number | null) => void;
   custoBase: number | null;
   unidade: string;
   sugerido: ReturnType<typeof resumoFicha>["sugerido"];
-  pctsEfetivos: Record<ChavePct, number>;
+  pctsEfetivos: Percentuais;
   precoErp: number | null;
   noPrecoErp: ReturnType<typeof analisarPreco>;
   baseCusto: "previsto" | "real";
@@ -1113,55 +1224,38 @@ function Precificacao({
             Percentuais sobre o preço de venda
           </div>
           <div className="space-y-2.5">
-            {CHAVES_PCT.map((k) => {
-              const proprio = pcts[k] !== null;
-              const valorR = preco !== null ? (preco * pctsEfetivos[k]) / 100 : null;
-              return (
-                <div key={k} className="grid grid-cols-[1fr_92px_68px] items-center gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-start gap-1.5">
-                      <span
-                        className={cn("mt-1.5 size-2 shrink-0 rounded-full", CORES_PARTES[k])}
-                      />
-                      <span
-                        className={cn(
-                          "text-ui leading-snug",
-                          k === "margemPct"
-                            ? "font-semibold text-brand-navy"
-                            : "font-medium text-brand-ink",
-                        )}
-                      >
-                        {ROTULO_PCT[k]}
-                      </span>
-                    </div>
-                    <div className="pl-3.5 text-micro text-brand-subtle">
-                      {proprio ? (
-                        <button
-                          className="focus-ring inline-flex items-center gap-1 rounded-sm font-medium text-brand-blue hover:underline"
-                          onClick={() => onPct(k, null)}
-                        >
-                          <RotateCcw className="size-3" /> padrão da loja {pct(padrao[k])}
-                        </button>
-                      ) : (
-                        "padrão da loja"
-                      )}
-                    </div>
-                  </div>
-                  <NumeroInput
-                    valor={pcts[k]}
-                    onChange={(v) => onPct(k, v)}
-                    placeholder={pct(padrao[k]).replace("%", "")}
-                    sufixo="%"
-                    casas={3}
-                    ariaLabel={ROTULO_PCT[k]}
-                    compacto
-                  />
-                  <div className="text-right text-meta text-brand-muted tabular-nums">
-                    {moedaUnitaria(valorR)}
-                  </div>
-                </div>
-              );
-            })}
+            {CHAVES_PCT.filter((k) => k !== "margemPct").map((k) => (
+              <LinhaPct
+                key={k}
+                rotulo={ROTULO_PCT[k]}
+                cor={CORES_PARTES[k]}
+                valor={pcts[k]}
+                padrao={padrao[k]}
+                emReais={preco !== null ? (preco * pctsEfetivos[k]) / 100 : null}
+                onChange={(v) => onPct(k, v)}
+              />
+            ))}
+            {pctsEfetivos.pctsAdicionais.map((a) => (
+              <LinhaPct
+                key={a.id}
+                rotulo={a.nome}
+                detalhe={a.tipo === "fixa" ? "despesa fixa" : "despesa variável"}
+                cor={corDaParte(chaveAdicional(a.id), pctsEfetivos.pctsAdicionais)}
+                valor={pcts.pctsAdicionais[a.id] ?? null}
+                padrao={padrao.pctsAdicionais.find((x) => x.id === a.id)?.pct ?? 0}
+                emReais={preco !== null ? (preco * a.pct) / 100 : null}
+                onChange={(v) => onPctAdicional(a.id, v)}
+              />
+            ))}
+            <LinhaPct
+              rotulo={ROTULO_PCT.margemPct}
+              cor={CORES_PARTES["margemPct"]}
+              destaque
+              valor={pcts.margemPct}
+              padrao={padrao.margemPct}
+              emReais={preco !== null ? (preco * pctsEfetivos.margemPct) / 100 : null}
+              onChange={(v) => onPct("margemPct", v)}
+            />
           </div>
           <div className="mt-3 flex items-center justify-between border-t border-[#eef0f7] pt-2.5 text-ui">
             <span className="text-brand-muted">Soma dos percentuais</span>
@@ -1205,7 +1299,7 @@ function Precificacao({
                 {partes.map((p) => (
                   <div
                     key={p.chave}
-                    className={CORES_PARTES[p.chave]}
+                    className={corDaParte(p.chave, pctsEfetivos.pctsAdicionais)}
                     style={{ width: `${Math.max(0, (p.valor / preco) * 100)}%` }}
                     title={`${p.rotulo}: ${moedaUnitaria(p.valor)}`}
                   />
@@ -1215,7 +1309,12 @@ function Precificacao({
                 {partes.map((p) => (
                   <div key={p.chave} className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5 text-brand-muted">
-                      <span className={cn("size-2 shrink-0 rounded-full", CORES_PARTES[p.chave])} />
+                      <span
+                        className={cn(
+                          "size-2 shrink-0 rounded-full",
+                          corDaParte(p.chave, pctsEfetivos.pctsAdicionais),
+                        )}
+                      />
                       <span className="truncate">{p.rotulo}</span>
                     </span>
                     <span className="font-medium text-brand-ink tabular-nums">

@@ -22,6 +22,7 @@ const PCTS: Percentuais = {
   outrasPct: 1,
   despesasAdmPct: 10,
   margemPct: 15,
+  pctsAdicionais: [],
 };
 
 describe("conversão de unidades", () => {
@@ -110,6 +111,7 @@ describe("formação de preço", () => {
         outrasPct: null,
         despesasAdmPct: null,
         margemPct: 20,
+        pctsAdicionais: {},
       },
       PCTS,
     );
@@ -129,6 +131,57 @@ describe("formação de preço", () => {
     expect(a.margemContribuicao).toBeCloseTo(10, 10);
     expect(a.lucro).toBeCloseTo(8, 10); // menos 10% de despesas adm.
     expect(a.lucroPct).toBeCloseTo(40, 10);
+  });
+
+  describe("percentuais adicionais", () => {
+    const COM: Percentuais = {
+      ...PCTS,
+      pctsAdicionais: [
+        { id: "frete", nome: "Frete", pct: 4, tipo: "variavel" },
+        { id: "mkt", nome: "Marketing", pct: 1, tipo: "fixa" },
+      ],
+    };
+
+    it("entram na soma e no preço sugerido", () => {
+      const r = precoSugerido(10, COM);
+      expect(r.somaPct).toBe(40);
+      expect(r.preco!).toBeCloseTo(10 / 0.6, 10);
+      expect(analisarPreco(r.preco!, 10, COM)!.lucroPct).toBeCloseTo(15, 10);
+    });
+
+    it("variável sai da margem de contribuição; fixa, do lucro", () => {
+      const a = analisarPreco(20, 8, COM)!;
+      expect(a.variaveis).toBeCloseTo(2.8, 10); // (10% + 4%) de 20
+      expect(a.margemContribuicao).toBeCloseTo(9.2, 10);
+      expect(a.despesasAdm).toBeCloseTo(2.2, 10); // (10% + 1%) de 20
+      expect(a.lucro).toBeCloseTo(7, 10);
+    });
+
+    it("a ficha pode usar valor próprio; adicional que a loja apagou não vale", () => {
+      const ficha = {
+        impostosPct: null,
+        cartaoPct: null,
+        comissaoPct: null,
+        outrasPct: null,
+        despesasAdmPct: null,
+        margemPct: null,
+        pctsAdicionais: { frete: 2, apagado: 30 },
+      };
+      const efetivos = percentuaisEfetivos(ficha, COM);
+      expect(efetivos.pctsAdicionais.map((a) => [a.nome, a.pct])).toEqual([
+        ["Frete", 2],
+        ["Marketing", 1],
+      ]);
+      expect(precoSugerido(10, efetivos).somaPct).toBe(38);
+    });
+
+    it("aparecem na composição do preço, que continua fechando", () => {
+      const preco = precoSugerido(10, COM).preco!;
+      const partes = composicaoDoPreco(preco, 10, COM);
+      expect(partes.map((p) => p.rotulo)).toContain("Frete");
+      expect(partes.reduce((s, p) => s + p.valor, 0)).toBeCloseTo(preco, 10);
+      expect(partes.find((p) => p.rotulo === "Marketing")!.valor).toBeCloseTo(preco * 0.01, 10);
+    });
   });
 });
 

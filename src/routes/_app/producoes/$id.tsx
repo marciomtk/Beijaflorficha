@@ -12,12 +12,14 @@ import {
   tabela,
   tomVariacao,
 } from "@/components/base";
+import { BotaoImprimir } from "@/components/relatorios/BotaoImprimir";
 import { useConfirmacao } from "@/components/comum/Confirmacao";
 import { notify } from "@/components/comum/notify";
 import { mensagemDeErro } from "@/lib/api";
 import { useExcluirProducao, useProducao } from "@/lib/dados";
 import { resultadoDe } from "@/lib/ficha";
 import { data as fmtData, dataHora, moeda, moedaUnitaria, numero, pct } from "@/lib/formato";
+import { useImpressao } from "@/lib/relatorios";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/producoes/$id")({
@@ -53,6 +55,7 @@ function DetalheProducao() {
   const excluir = useExcluirProducao();
   const { confirmar, dialogo } = useConfirmacao();
   const [erro, setErro] = useState("");
+  const { imprimirProducao, imprimindo } = useImpressao();
 
   if (producao.isLoading) return <Carregando />;
   if (producao.error) return <Mensagem tipo="erro">{mensagemDeErro(producao.error)}</Mensagem>;
@@ -93,9 +96,16 @@ function DetalheProducao() {
           </>
         }
         acoes={
-          <button onClick={apagar} className={classeBotao("perigo")} disabled={excluir.isPending}>
-            <Trash2 /> Excluir
-          </button>
+          <>
+            <BotaoImprimir
+              dica="Imprimir relatório da produção"
+              carregando={imprimindo !== null}
+              onImprimir={() => void imprimirProducao(p.id)}
+            />
+            <button onClick={apagar} className={classeBotao("perigo")} disabled={excluir.isPending}>
+              <Trash2 /> Excluir
+            </button>
+          </>
         }
       />
       {erro && <Mensagem tipo="erro">{erro}</Mensagem>}

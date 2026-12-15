@@ -77,8 +77,20 @@ export const CHAVES_PCT = [
   "margemPct",
 ] as const;
 export type ChavePct = (typeof CHAVES_PCT)[number];
-export type Percentuais = Record<ChavePct, number>;
-export type PercentuaisFicha = Record<ChavePct, number | null>;
+
+/**
+ * Variável: cresce com a venda e sai da margem de contribuição (como impostos e cartão).
+ * Fixa: paga a estrutura da loja (como as despesas administrativas).
+ */
+export type TipoPctAdicional = "variavel" | "fixa";
+/** Percentual que a loja inclui além dos fixos (frete, royalties…), também sobre o preço. */
+export type PctAdicional = { id: string; nome: string; pct: number; tipo: TipoPctAdicional };
+
+export type Percentuais = Record<ChavePct, number> & { pctsAdicionais: PctAdicional[] };
+/** Na ficha: null (ou ausente nos adicionais) = usa o padrão da loja. */
+export type PercentuaisFicha = Record<ChavePct, number | null> & {
+  pctsAdicionais: Record<string, number>;
+};
 
 export const ROTULO_PCT: Record<ChavePct, string> = {
   impostosPct: "Impostos sobre a venda",
@@ -98,16 +110,36 @@ export const ROTULO_CURTO_PCT: Record<ChavePct, string> = {
   margemPct: "Lucro",
 };
 
-/** Percentual da ficha quando informado, senão o padrão da loja. */
+/**
+ * Percentual da ficha quando informado, senão o padrão da loja. Os adicionais são os da
+ * loja (o valor próprio de um adicional que a loja apagou não vale mais).
+ */
 export function percentuaisEfetivos(ficha: PercentuaisFicha, padrao: Percentuais): Percentuais {
-  return Object.fromEntries(CHAVES_PCT.map((k) => [k, ficha[k] ?? padrao[k]])) as Percentuais;
+  const proprios = ficha.pctsAdicionais ?? {};
+  return {
+    ...(Object.fromEntries(CHAVES_PCT.map((k) => [k, ficha[k] ?? padrao[k]])) as Record<
+      ChavePct,
+      number
+    >),
+    pctsAdicionais: (padrao.pctsAdicionais ?? []).map((a) => ({
+      ...a,
+      pct: proprios[a.id] ?? a.pct,
+    })),
+  };
 }
+
+const somaAdicionais = (p: Percentuais, tipo?: TipoPctAdicional) =>
+  (p.pctsAdicionais ?? []).reduce((s, a) => (!tipo || a.tipo === tipo ? s + a.pct : s), 0);
 
 /** Despesas que variam com a venda (saem da margem de contribuição). */
 export const pctVariaveis = (p: Percentuais) =>
-  p.impostosPct + p.cartaoPct + p.comissaoPct + p.outrasPct;
+  p.impostosPct + p.cartaoPct + p.comissaoPct + p.outrasPct + somaAdicionais(p, "variavel");
 
-export const somaPercentuais = (p: Percentuais) => CHAVES_PCT.reduce((s, k) => s + p[k], 0);
+/** Despesas fixas da estrutura: as administrativas e os adicionais do tipo fixa. */
+export const pctFixos = (p: Percentuais) => p.despesasAdmPct + somaAdicionais(p, "fixa");
+
+export const somaPercentuais = (p: Percentuais) =>
+  CHAVES_PCT.reduce((s, k) => s + p[k], 0) + somaAdicionais(p);
 
 export type PrecoSugerido = {
   viavel: boolean; // soma dos percentuais abaixo de 100%
@@ -135,6 +167,7 @@ export type AnalisePreco = {
   variaveis: number;
   margemContribuicao: number;
   margemContribuicaoPct: number;
+  /** Despesas administrativas e adicionais fixos. */
   despesasAdm: number;
   lucro: number;
   lucroPct: number;
@@ -145,7 +178,7 @@ export function analisarPreco(preco: number, custo: number, p: Percentuais): Ana
   if (!(preco > 0)) return null;
   const variaveis = (preco * pctVariaveis(p)) / 100;
   const margemContribuicao = preco - custo - variaveis;
-  const despesasAdm = (preco * p.despesasAdmPct) / 100;
+  const despesasAdm = (preco * pctFixos(p)) / 100;
   const lucro = margemContribuicao - despesasAdm;
   return {
     preco,
@@ -159,15 +192,32 @@ export function analisarPreco(preco: number, custo: number, p: Percentuais): Ana
   };
 }
 
-/** Partes do preço de venda (para a barra de composição). */
-export function composicaoDoPreco(preco: number, custo: number, p: Percentuais) {
-  const partes = [
-    { chave: "custo" as const, rotulo: "Custo", valor: custo },
-    ...CHAVES_PCT.map((k) => ({
-      chave: k,
-      rotulo: ROTULO_CURTO_PCT[k],
-      valor: (preco * p[k]) / 100,
-    })),
+/** Chave de um percentual adicional na composição do preço. */
+export const chaveAdicional = (id: string) => `adicional:${id}`;
+
+export type ParteDoPreco = { chave: string; rotulo: string; valor: number };
+
+/**
+ * Partes do preço de venda (para a barra de composição): custo, despesas variáveis (com os
+ * adicionais variáveis), fixas (com os adicionais fixos) e o lucro.
+ */
+export function composicaoDoPreco(preco: number, custo: number, p: Percentuais): ParteDoPreco[] {
+  const fixo = (k: ChavePct) => ({
+    chave: k as string,
+    rotulo: ROTULO_CURTO_PCT[k],
+    valor: (preco * p[k]) / 100,
+  });
+  const adicionais = (tipo: TipoPctAdicional) =>
+    (p.pctsAdicionais ?? [])
+      .filter((a) => a.tipo === tipo)
+      .map((a) => ({ chave: chaveAdicional(a.id), rotulo: a.nome, valor: (preco * a.pct) / 100 }));
+  const partes: ParteDoPreco[] = [
+    { chave: "custo", rotulo: "Custo", valor: custo },
+    ...(["impostosPct", "cartaoPct", "comissaoPct", "outrasPct"] as const).map(fixo),
+    ...adicionais("variavel"),
+    fixo("despesasAdmPct"),
+    ...adicionais("fixa"),
+    fixo("margemPct"),
   ];
   // No preço sugerido as partes fecham exatamente; num preço qualquer o "lucro" é o que sobra.
   const semLucro = partes.filter((x) => x.chave !== "margemPct").reduce((s, x) => s + x.valor, 0);

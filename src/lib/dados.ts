@@ -1,6 +1,6 @@
 // Tipos das respostas de /api/ficha (bjapi) e os hooks de consulta/gravação.
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, apiArquivo } from "./api";
 import type { Percentuais, PercentuaisFicha } from "./calculo";
 
@@ -133,21 +133,31 @@ export type ImportacaoEnvio = {
 
 // ── Consultas ────────────────────────────────────────────────────────
 
-export const useSessaoFicha = () =>
-  useQuery({ queryKey: ["sessao"], queryFn: () => api<SessaoFicha>("/ficha/sessao") });
+// As mesmas consultas dos hooks, para buscar fora de um componente (ex.: a impressão).
+export const consultaSessao = () =>
+  queryOptions({ queryKey: ["sessao"], queryFn: () => api<SessaoFicha>("/ficha/sessao") });
+export const consultaParametros = () =>
+  queryOptions({ queryKey: ["parametros"], queryFn: () => api<Parametros>("/ficha/parametros") });
+export const consultaFicha = (id: string) =>
+  queryOptions({
+    queryKey: ["ficha", id],
+    queryFn: () => api<FichaDetalhe>(`/ficha/fichas/${encodeURIComponent(id)}`),
+  });
+export const consultaProducao = (id: string) =>
+  queryOptions({
+    queryKey: ["producao", id],
+    queryFn: () => api<ProducaoDetalhe>(`/ficha/producoes/${encodeURIComponent(id)}`),
+  });
 
-export const useParametros = () =>
-  useQuery({ queryKey: ["parametros"], queryFn: () => api<Parametros>("/ficha/parametros") });
+export const useSessaoFicha = () => useQuery(consultaSessao());
+
+export const useParametros = () => useQuery(consultaParametros());
 
 export const useFichas = () =>
   useQuery({ queryKey: ["fichas"], queryFn: () => api<FichaLista[]>("/ficha/fichas") });
 
 export const useFicha = (id: string | null) =>
-  useQuery({
-    queryKey: ["ficha", id],
-    queryFn: () => api<FichaDetalhe>(`/ficha/fichas/${encodeURIComponent(id!)}`),
-    enabled: !!id,
-  });
+  useQuery({ ...consultaFicha(id ?? ""), enabled: !!id });
 
 export const useProducoes = (fichaId?: string) =>
   useQuery({
@@ -158,11 +168,7 @@ export const useProducoes = (fichaId?: string) =>
       ),
   });
 
-export const useProducao = (id: string) =>
-  useQuery({
-    queryKey: ["producao", id],
-    queryFn: () => api<ProducaoDetalhe>(`/ficha/producoes/${encodeURIComponent(id)}`),
-  });
+export const useProducao = (id: string) => useQuery(consultaProducao(id));
 
 export const useImportacoes = () =>
   useQuery({

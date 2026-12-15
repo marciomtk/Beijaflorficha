@@ -20,9 +20,11 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import ilustracaoSemFichas from "@/assets/ilustracoes/fichas-vazio.svg";
 import { mensagemDeErro } from "@/lib/api";
+import { BotaoImprimir } from "@/components/relatorios/BotaoImprimir";
 import { useFichas, useParametros, useSessaoFicha } from "@/lib/dados";
 import { resultadoDe, resumoFicha } from "@/lib/ficha";
 import { moeda, moedaUnitaria, numero, pct } from "@/lib/formato";
+import { useImpressao } from "@/lib/relatorios";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/")({
@@ -51,6 +53,7 @@ function Fichas() {
   const sessao = useSessaoFicha();
   const [busca, setBusca] = useState("");
   const [inativas, setInativas] = useState(false);
+  const { imprimirFicha, imprimindo } = useImpressao();
 
   const linhas = useMemo(() => {
     if (!fichas.data || !parametros.data) return [];
@@ -210,6 +213,9 @@ function Fichas() {
                       {h}
                     </th>
                   ))}
+                  <th className={cn(tabela.th, "w-12 px-2")}>
+                    <span className="sr-only">Imprimir</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -274,6 +280,16 @@ function Fichas() {
                         ) : (
                           <span className="text-brand-muted">—</span>
                         )}
+                      </td>
+                      <td className={cn(tabela.td, "w-12 px-2 py-0 text-right")}>
+                        <BotaoImprimir
+                          compacto
+                          rotulo={`Imprimir ficha de ${f.nome}`}
+                          dica="Imprimir relatório da ficha"
+                          carregando={imprimindo === `ficha:${f.id}`}
+                          desabilitado={!!imprimindo && imprimindo !== `ficha:${f.id}`}
+                          onImprimir={() => void imprimirFicha(f.id)}
+                        />
                       </td>
                     </tr>
                   );
